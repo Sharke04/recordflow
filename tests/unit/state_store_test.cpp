@@ -1,7 +1,3 @@
-// [U11] State file (decisions 4.2 and 10.4): every field survives a write and
-// a read, a half-written .tmp never damages the stored file, and a damaged or
-// unknown file stops the start (exit code 4) instead of being replaced.
-
 #include <gtest/gtest.h>
 
 #include <sys/stat.h>
@@ -59,7 +55,7 @@ TEST_F(StateStoreTest, RoundTripsEveryFieldWithPrivateModes) {
     const state::StateStore store(dir_);
     store.prepare_directory();
     EXPECT_EQ(mode_of(dir_), 0700u);
-    EXPECT_FALSE(store.load().has_value());  // first start
+    EXPECT_FALSE(store.load().has_value());
 
     const state::State written = sample();
     store.save(written);
@@ -77,8 +73,6 @@ TEST_F(StateStoreTest, RoundTripsEveryFieldWithPrivateModes) {
     EXPECT_EQ(read->last_flushed_lsn, written.last_flushed_lsn);
     EXPECT_EQ(read->snapshot, written.snapshot);
 
-    // A fresh snapshot: nulls for what the first chunk sets; an empty table
-    // keeps max_pk null once start_lsn is set.
     state::State pending = written;
     pending.snapshot = {};
     store.save(pending);
@@ -96,13 +90,11 @@ TEST_F(StateStoreTest, HalfWrittenTmpLeavesTheStoredFileIntact) {
     store.prepare_directory();
     store.save(sample());
 
-    // A crash between writing .tmp and the rename leaves a partial .tmp behind.
     write_file(store.file().string() + ".tmp", R"({"format_version": 1, "source": {"system_id": "73)");
     const auto read = store.load();
     ASSERT_TRUE(read.has_value());
     EXPECT_EQ(read->last_flushed_lsn, sample().last_flushed_lsn);
 
-    // The next save replaces the leftover.
     state::State next = sample();
     next.last_flushed_lsn = 0x2000000;
     store.save(next);
@@ -134,4 +126,4 @@ TEST_F(StateStoreTest, DamagedOrUnknownFilesAreRefusedAndKept) {
     EXPECT_THROW(store.load(), InterventionError);
 }
 
-}  // namespace
+}

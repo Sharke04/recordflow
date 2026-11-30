@@ -6,12 +6,8 @@ namespace recordflow::sink::clickhouse {
 
 namespace {
 
-// clickhouse-cpp appends decimals as Int128, which covers Decimal(38, s);
-// wider numerics are stored as String.
 constexpr int kMaxDecimalPrecision = 38;
 
-// numeric(p, s) typmod: ((p << 16) | (s & 0x7ff)) + 4; scale is an 11-bit
-// signed value since PostgreSQL 15.
 bool numeric_precision_scale(std::int32_t typmod, int& precision, int& scale) {
     if (typmod < 4) return false;
     const std::int32_t packed = typmod - 4;
@@ -39,7 +35,7 @@ std::string base_name(const ChType& type) {
     return "String";
 }
 
-}  // namespace
+}
 
 std::string ChType::name() const {
     const std::string base = base_name(*this);
@@ -67,7 +63,7 @@ ChType map_type(const core::ColumnSchema& column, bool part_of_primary_key) {
             if (numeric_precision_scale(column.type_mod, type.precision, type.scale)) {
                 type.kind = ChKind::Decimal;
                 type.source = PgText::Numeric;
-            }  // unconstrained or out-of-range numeric stays String
+            }
             break;
         case kDate:        type.kind = ChKind::Date32; type.source = PgText::Date; break;
         case kTimestamp:   type.kind = ChKind::DateTime64; type.source = PgText::Timestamp; break;
@@ -75,7 +71,6 @@ ChType map_type(const core::ColumnSchema& column, bool part_of_primary_key) {
         case kUuid:        type.kind = ChKind::Uuid; type.source = PgText::Uuid; break;
         case kBytea:       type.kind = ChKind::String; type.source = PgText::Bytea; break;
         default:
-            // text, varchar, char, name, json(b), arrays, interval, time, custom types
             type.kind = ChKind::String;
             type.source = PgText::Text;
             break;
@@ -83,4 +78,4 @@ ChType map_type(const core::ColumnSchema& column, bool part_of_primary_key) {
     return type;
 }
 
-}  // namespace recordflow::sink::clickhouse
+}

@@ -43,9 +43,8 @@ std::string error_of(const std::function<void()>& action) {
     return "no error";
 }
 
-}  // namespace
+}
 
-// [U3] defaults < file < environment, the *_FILE variant, and environment-only setups.
 TEST(Config, LayersDefaultsFileAndEnvironment) {
     const auto file = write_temp("layers.toml", kRequired + "[batch]\nmax_rows = 10\nmax_mb = 5\n");
     const auto secret = write_temp("secret", "s3cret\r\n");
@@ -66,12 +65,10 @@ TEST(Config, LayersDefaultsFileAndEnvironment) {
     EXPECT_EQ(config.clickhouse.password.value, "s3cret");
     EXPECT_EQ(config.clickhouse.password.source, Source::Env);
 
-    // Both variants of one key are ambiguous.
     options.env = fake_env({{"RECORDFLOW_CLICKHOUSE_PASSWORD", "a"},
                             {"RECORDFLOW_CLICKHOUSE_PASSWORD_FILE", secret.string()}});
     EXPECT_NE(error_of([&] { load(options); }).find("not both"), std::string::npos);
 
-    // No --config and no default file: the environment alone.
     LoadOptions env_only;
     env_only.default_path = (std::filesystem::temp_directory_path() / "recordflow_absent.toml").string();
     env_only.env = fake_env({{"RECORDFLOW_SOURCE_CONNINFO", "host=x"},
@@ -87,7 +84,6 @@ TEST(Config, LayersDefaultsFileAndEnvironment) {
     std::filesystem::remove(secret);
 }
 
-// [U4] strict checks: unknown keys with their line, secrets in the file, invalid values.
 TEST(Config, RejectsUnknownKeysSecretsAndInvalidValues) {
     Config config;
     const std::string typo = error_of([&] {

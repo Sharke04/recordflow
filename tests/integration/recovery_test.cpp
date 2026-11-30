@@ -1,7 +1,3 @@
-// [I3] Recovery after a hard kill (decision 2.2): with writes running on the
-// source, SIGKILL stops recordflow at an arbitrary point; after a restart the
-// replay is idempotent and <target>_current settles equal to the source.
-
 #include <signal.h>
 
 #include <atomic>
@@ -22,7 +18,7 @@ TEST(Recovery, HardKillAndRestartConverge) {
 
     std::atomic<bool> stop{false};
     std::thread writer([&] {
-        PgAdmin pg;  // its own connection
+        PgAdmin pg;
         for (int i = 1; !stop; ++i) {
             pg.exec("BEGIN; INSERT INTO " + t + " VALUES (" + std::to_string(i) + ", 'w" + std::to_string(i) +
                     "', " + std::to_string(i) + "); UPDATE " + t + " SET amount = amount + 1 WHERE id = " +
@@ -37,7 +33,6 @@ TEST(Recovery, HardKillAndRestartConverge) {
     first->kill_hard();
     EXPECT_EQ(first->wait_exit(10s), 128 + SIGKILL);
 
-    // The new process may wait for the old walsender to release the slot.
     auto second = table.start_streaming();
     std::this_thread::sleep_for(1500ms);
     stop = true;
@@ -48,4 +43,4 @@ TEST(Recovery, HardKillAndRestartConverge) {
     EXPECT_EQ(second->wait_exit(10s), 0) << second->log();
 }
 
-}  // namespace
+}

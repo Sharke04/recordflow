@@ -77,7 +77,6 @@ void ChunkWindow::on_change(const core::ChangeEvent& event) {
             break;
         case core::Op::Update:
             remove(event.after);
-            // Present when the key changed ('K') or with REPLICA IDENTITY FULL ('O').
             if (event.before) remove(event.before);
             break;
         case core::Op::Delete:
@@ -105,4 +104,4 @@ std::vector<core::Row> ChunkWindow::survivors() const {
     return out;
 }
 
-}  // namespace recordflow::snapshot
+}

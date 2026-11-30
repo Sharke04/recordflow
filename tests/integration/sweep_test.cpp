@@ -1,8 +1,3 @@
-// [I7] Orphan sweep (decision 5.5): rows are in ClickHouse, recordflow is
-// stopped, rows are deleted on the source and the slot is moved past those
-// deletes (a lost slot). After a restart the deleted rows are gone from
-// <target>_current through snapshot deletions, and the live rows are intact.
-
 #include <signal.h>
 
 #include <clickhouse/client.h>
@@ -36,7 +31,6 @@ TEST(Sweep, RemovesRowsDeletedBehindTheSlot) {
     first->signal(SIGTERM);
     ASSERT_EQ(first->wait_exit(10s), 0) << first->log();
 
-    // Deletes the stream will never deliver: the slot skips over them.
     table.pg().exec("DELETE FROM " + t + " WHERE id <= 50 OR id BETWEEN 300 AND 320");
     table.pg().exec("UPDATE " + t + " SET name = 'changed' WHERE id = 400");
     ASSERT_TRUE(wait_until(
@@ -45,7 +39,7 @@ TEST(Sweep, RemovesRowsDeletedBehindTheSlot) {
                 table.pg().exec("SELECT pg_replication_slot_advance('" + table.slot() + "', pg_current_wal_lsn())");
                 return true;
             } catch (const std::exception&) {
-                return false;  // the old walsender still holds the slot
+                return false;
             }
         },
         15s));
@@ -63,4 +57,4 @@ TEST(Sweep, RemovesRowsDeletedBehindTheSlot) {
     EXPECT_EQ(second->wait_exit(10s), 0) << second->log();
 }
 
-}  // namespace
+}

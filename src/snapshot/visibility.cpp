@@ -13,7 +13,7 @@ bool parse_xid(std::string_view text, FullXid& out) {
     return ec == std::errc() && ptr == text.data() + text.size();
 }
 
-}  // namespace
+}
 
 std::optional<PgSnapshot> parse_snapshot(std::string_view text) {
     const auto first = text.find(':');
@@ -34,7 +34,7 @@ std::optional<PgSnapshot> parse_snapshot(std::string_view text) {
         snapshot.xip.push_back(xid);
         if (comma == std::string_view::npos) break;
         rest = rest.substr(comma + 1);
-        if (rest.empty()) return std::nullopt;  // trailing comma
+        if (rest.empty()) return std::nullopt;
     }
     std::sort(snapshot.xip.begin(), snapshot.xip.end());
     return snapshot;
@@ -43,7 +43,7 @@ std::optional<PgSnapshot> parse_snapshot(std::string_view text) {
 FullXid widen_xid(core::Xid xid, FullXid reference) {
     const auto distance = static_cast<std::int32_t>(xid - static_cast<core::Xid>(reference));
     if (distance < 0 && static_cast<FullXid>(-static_cast<std::int64_t>(distance)) > reference) {
-        return xid;  // would fall before the first epoch
+        return xid;
     }
     return reference + static_cast<FullXid>(static_cast<std::int64_t>(distance));
 }
@@ -55,4 +55,4 @@ bool is_visible(const PgSnapshot& snapshot, core::Xid xid) {
     return !std::binary_search(snapshot.xip.begin(), snapshot.xip.end(), full);
 }
 
-}  // namespace recordflow::snapshot
+}

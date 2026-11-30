@@ -19,10 +19,8 @@ std::optional<std::string> value_of(const KeyValues& params, const std::string& 
     return std::nullopt;
 }
 
-}  // namespace
+}
 
-// [U5] the required GUCs are merged into `options`, defaults are added, and
-// settings that would break the stream are rejected.
 TEST(Conninfo, MergesOptionsAndRejectsConflicts) {
     const KeyValues replication = build_connection_params(
         "host=db user=rf options='-c work_mem=64MB -c timezone=utc'", ConnectionKind::Replication);

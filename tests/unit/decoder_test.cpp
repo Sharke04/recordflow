@@ -14,7 +14,6 @@ namespace {
 using namespace recordflow;
 using pgoutput::Message;
 
-// Builds pgoutput messages byte by byte (network byte order).
 class Frame {
 public:
     explicit Frame(char type) { bytes_ += type; }
@@ -51,10 +50,8 @@ Frame relation_orders() {
 
 pgoutput::Change change_of(const Message& m) { return std::get<pgoutput::Change>(m); }
 
-}  // namespace
+}
 
-// [U1] every pgoutput message v1 needs, including K/O tuples, NULL, unchanged
-// TOAST, truncate, logical messages, unknown relations and malformed input.
 TEST(Decoder, DecodesAllMessageTypes) {
     pgoutput::PgoutputDecoder decoder;
 
@@ -81,7 +78,6 @@ TEST(Decoder, DecodesAllMessageTypes) {
     EXPECT_EQ((*insert.after)[0].second.text, "1");
     EXPECT_EQ((*insert.after)[1].second.kind, core::Value::Kind::Null);
 
-    // Primary key changed: old key tuple ('K'), then the new row with an unchanged TOAST value.
     const auto pk_update = change_of(Frame('U').i32(kOrders).u8('K').i16(2).text("1").null()
                                          .u8('N').i16(2).text("2").unchanged().decode(decoder));
     EXPECT_EQ(pk_update.op, core::Op::Update);
@@ -117,28 +113,22 @@ TEST(Decoder, DecodesAllMessageTypes) {
     EXPECT_EQ(message.lsn, 0x1C2CEC0u);
     EXPECT_EQ(message.prefix, "recordflow");
     EXPECT_EQ(message.content, "L:abc");
-    // The content length says 5 but no bytes follow: malformed.
     EXPECT_THROW(watermark.decode(decoder), std::runtime_error);
 
     const auto commit = std::get<pgoutput::Commit>(Frame('C').u8(0).i64(0x1C2D668).i64(0x1C2D698).i64(123456).decode(decoder));
     EXPECT_EQ(commit.commit_lsn, 0x1C2D668u);
     EXPECT_EQ(commit.end_lsn, 0x1C2D698u);
 
-    // A change for a relation that was never announced keeps its OID visible.
     const auto unknown = change_of(Frame('I').i32(999).u8('N').i16(1).text("1").decode(decoder));
     EXPECT_EQ(unknown.table->name, "oid=999");
 
     EXPECT_EQ(std::get<pgoutput::Other>(Frame('O').i64(1).str("origin").decode(decoder)).type, 'O');
     EXPECT_THROW(Frame('I').i32(kOrders).u8('N').i16(2).text("1").decode(decoder), std::runtime_error);
 
-    // reset() forgets relations, like a new replication session.
     decoder.reset();
     EXPECT_EQ(change_of(Frame('I').i32(kOrders).u8('N').i16(0).decode(decoder)).table->name, "oid=16386");
 }
 
-// [U2] versions are (commit LSN, seq): seq restarts per transaction, versions
-// grow across transactions in commit order, and a replayed transaction gets
-// the same versions again.
 TEST(TransactionAssembler, AssignsDeterministicVersionsAndKeys) {
     pgoutput::PgoutputDecoder decoder;
     core::TransactionAssembler assembler;
@@ -150,7 +140,7 @@ TEST(TransactionAssembler, AssignsDeterministicVersionsAndKeys) {
     const auto del = change_of(Frame('D').i32(kOrders).u8('K').i16(2).text("1").null().decode(decoder));
     const auto truncate = std::get<pgoutput::Truncate>(Frame('T').i32(1).u8(0).i32(kOrders).decode(decoder));
 
-    EXPECT_THROW(assembler.change(insert), std::runtime_error);  // outside a transaction
+    EXPECT_THROW(assembler.change(insert), std::runtime_error);
 
     auto run_first_transaction = [&] {
         std::vector<core::ChangeEvent> events;
@@ -171,7 +161,7 @@ TEST(TransactionAssembler, AssignsDeterministicVersionsAndKeys) {
         EXPECT_EQ(first[i].source, core::EventSource::Log);
     }
     EXPECT_EQ(first[0].key, std::vector<std::string>{"1"});
-    EXPECT_EQ(first[2].key, std::vector<std::string>{"1"});  // delete: from the old key
+    EXPECT_EQ(first[2].key, std::vector<std::string>{"1"});
     EXPECT_EQ(first[0].key_columns, std::vector<std::string>{"id"});
     EXPECT_EQ(first[3].op, core::Op::Truncate);
 
@@ -181,11 +171,9 @@ TEST(TransactionAssembler, AssignsDeterministicVersionsAndKeys) {
     EXPECT_EQ(later.version, (core::Version{0x300, 0}));
     EXPECT_GT(later.version, first.back().version);
 
-    // Replaying the first transaction (after a restart) yields identical versions.
     const auto replay = run_first_transaction();
     for (std::size_t i = 0; i < first.size(); ++i) EXPECT_EQ(replay[i].version, first[i].version);
 
-    // Recently committed xids, with wraparound-aware forgetting.
     EXPECT_EQ(assembler.recent_xids(), (std::deque<core::Xid>{7, 8, 7}));
     assembler.forget_xids_before(8);
     EXPECT_EQ(assembler.recent_xids(), (std::deque<core::Xid>{8}));

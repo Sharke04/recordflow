@@ -1,8 +1,3 @@
-// [I8] Snapshot resume after a hard kill (decisions 5.1 and 5.3): SIGKILL in
-// the middle of a snapshot (status running, last_pk set), then a restart: the
-// snapshot continues after last_pk with the same start_lsn and max_pk, and
-// <target>_current ends up equal to the source.
-
 #include <signal.h>
 
 #include <atomic>
@@ -38,7 +33,6 @@ TEST(SnapshotResume, ContinuesAfterLastPkWithTheSameBounds) {
         }
     });
 
-    // Slow chunks, so that the kill lands in the middle of the pass.
     const std::map<std::string, std::string> slow{{"RECORDFLOW_SNAPSHOT_CHUNK_SIZE", "50"},
                                                   {"RECORDFLOW_SNAPSHOT_CHUNK_DELAY_MS", "100"}};
     auto first = table.start_streaming(slow);
@@ -54,7 +48,6 @@ TEST(SnapshotResume, ContinuesAfterLastPkWithTheSameBounds) {
     first->kill_hard();
     EXPECT_EQ(first->wait_exit(10s), 128 + SIGKILL);
 
-    // The state file as the kill left it (it is replaced atomically).
     before = table.state();
     ASSERT_TRUE(before);
     ASSERT_EQ(before->snapshot.status, SnapshotStatus::Running);
@@ -82,4 +75,4 @@ TEST(SnapshotResume, ContinuesAfterLastPkWithTheSameBounds) {
     EXPECT_EQ(second->wait_exit(10s), 0) << second->log();
 }
 
-}  // namespace
+}

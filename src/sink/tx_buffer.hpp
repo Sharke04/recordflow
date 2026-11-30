@@ -12,38 +12,29 @@
 namespace recordflow::sink {
 
 struct BufferStats {
-    std::size_t rows = 0;            // all buffered events
-    std::size_t bytes = 0;           // estimated
-    std::size_t committed_rows = 0;  // events of complete transactions
-    std::optional<std::chrono::steady_clock::time_point> oldest;  // first buffered event
-    // A Commit whose events were all written already (an oversized
-    // transaction): its position still has to be reported by a flush.
+    std::size_t rows = 0;
+    std::size_t bytes = 0;
+    std::size_t committed_rows = 0;
+    std::optional<std::chrono::steady_clock::time_point> oldest;
     bool commit_pending = false;
 };
 
-// Buffers events by transaction (decisions 4.5 and 8.2): complete transactions
-// can be flushed, the open one can be dropped after a lost connection.
 class TxBuffer {
 public:
     void begin();
     void append(core::ChangeEvent event);
     void commit(core::Lsn commit_end);
-    void abort();  // drops the open transaction's events
+    void abort();
 
     bool in_transaction() const { return in_transaction_; }
     BufferStats stats() const;
 
     struct Drained {
         std::vector<core::ChangeEvent> events;
-        // commit_end of the last complete transaction among `events`, if any
         std::optional<core::Lsn> last_commit_end;
-        // Per complete transaction: the number of `events` up to its end and
-        // its commit_end, in stream order.
         std::vector<std::pair<std::size_t, core::Lsn>> commits;
     };
 
-    // Removes the complete transactions, plus the open one's events so far if
-    // `include_open` (an oversized transaction, decision 4.5 rule 2).
     Drained drain(bool include_open);
 
 private:
@@ -59,4 +50,4 @@ private:
     std::optional<std::chrono::steady_clock::time_point> oldest_;
 };
 
-}  // namespace recordflow::sink
+}

@@ -4,16 +4,14 @@
 #include <string>
 #include <utility>
 
-// Error classes from decision 8.1. Adapters translate library errors into these
-// types; the engine retries TransientError and main maps the rest to exit codes.
 namespace recordflow {
 
 enum class ExitCode : int {
-    Ok = 0,            // normal end (graceful shutdown)
-    Unexpected = 1,    // unexpected error
-    Config = 2,        // configuration or usage error
-    SchemaChange = 3,  // source schema change, intervention required
-    Intervention = 4,  // slot, publication, privileges, identity or state file
+    Ok = 0,
+    Unexpected = 1,
+    Config = 2,
+    SchemaChange = 3,
+    Intervention = 4,
 };
 
 enum class Resource { PostgresReplication, PostgresQuery, ClickHouse };
@@ -55,4 +53,4 @@ inline ExitCode exit_code_for(const std::exception& error) {
     return ExitCode::Unexpected;
 }
 
-}  // namespace recordflow
+}

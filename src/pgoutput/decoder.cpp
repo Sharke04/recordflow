@@ -42,7 +42,6 @@ Message PgoutputDecoder::decode(const char* data, std::size_t len) {
         case 'T':
             return decode_truncate(buf);
         case 'M': {
-            // Protocol version 1: no xid, since transactions are never streamed.
             LogicalMessage message;
             message.transactional = (buf.get() & 0x01) != 0;
             message.lsn = static_cast<core::Lsn>(buf.getLong());
@@ -62,7 +61,6 @@ void PgoutputDecoder::reset() {
 std::shared_ptr<const TableInfo> PgoutputDecoder::relation(std::uint32_t oid) const {
     const auto it = relations_.find(oid);
     if (it != relations_.end()) return it->second;
-    // No Relation message for this OID: keep the OID visible in the name.
     auto placeholder = std::make_shared<TableInfo>();
     placeholder->oid = oid;
     placeholder->name = "oid=" + std::to_string(oid);
@@ -145,4 +143,4 @@ Row PgoutputDecoder::decode_tuple(ByteReader& buf, const TableInfo& table) const
     return row;
 }
 
-}  // namespace recordflow::pgoutput
+}

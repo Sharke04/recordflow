@@ -34,8 +34,6 @@ namespace recordflow::app {
 
 namespace {
 
-// Thrown by retry loops once a shutdown is requested; ends startup or a
-// reconnect so that the shutdown sequence can run.
 struct ShutdownRequested {};
 
 template <typename... Handlers>
@@ -43,7 +41,6 @@ struct Overloaded : Handlers... {
     using Handlers::operator()...;
 };
 
-// Indents every line of a schema difference by four spaces.
 std::string indented(const std::string& diff) {
     std::string out;
     std::size_t begin = 0;
@@ -79,7 +76,7 @@ const char* action_name(StartupAction action) {
     return "?";
 }
 
-}  // namespace
+}
 
 Engine::Engine(config::Config config)
     : config_(std::move(config)),
@@ -109,12 +106,10 @@ void Engine::startup() {
     const std::string& slot = config_.source.slot.value;
     const std::string& publication = config_.source.publication.value;
 
-    // 1. One instance per data directory, then the stored state (decision 4.2).
     store_.prepare_directory();
     lock_.emplace(store_.directory());
     const std::optional<state::State> stored = store_.load();
 
-    // 2. Connections; the databases may still be starting (decision 8.2).
     query_ = std::make_unique<pg::QueryConnection>(
         pg::build_connection_params(config_.source.conninfo.value, pg::ConnectionKind::Query));
     retry_transient("PostgreSQL connection", [&] {
@@ -123,7 +118,6 @@ void Engine::startup() {
                   who.rows[0][1].value_or("?"));
     });
 
-    // 3. IDENTIFY_SYSTEM on the replication connection.
     pg::SystemIdentity identity;
     retry_transient(
         "PostgreSQL replication connection",
@@ -136,7 +130,6 @@ void Engine::startup() {
     log::info("Connected to system {} (timeline {}, WAL at {}).", identity.system_id, identity.timeline,
               core::format_lsn(identity.xlogpos));
 
-    // 4. Catalog, publication and the watermark privilege (decision 5.1).
     retry_transient("PostgreSQL catalog", [&] {
         table_ = pg::read_table_schema(*query_, config_.source.table.value);
         pg::check_publication(*query_, publication, table_);
@@ -144,7 +137,6 @@ void Engine::startup() {
     });
     log::info("Source table {}: {}", table_.qualified(), describe_columns(table_));
 
-    // 5. The target; a schema difference stops before the stream opens (decision 7.3).
     if (config_.output.sink.value == config::SinkKind::ClickHouse) {
         sink_ = std::make_unique<sink::clickhouse::ClickHouseSink>(config_.clickhouse, config_.retry);
     } else {
@@ -153,7 +145,6 @@ void Engine::startup() {
     sink::PrepareResult prepared;
     retry_transient("ClickHouse", [&] { prepared = sink_->prepare(table_); });
     if (!prepared.diff.empty()) {
-        // Before the stream opens, nothing is written (decision 7.3).
         throw SchemaChangeError(
             schema_change_report(prepared.target, "startup",
                                  stored ? std::optional(stored->last_flushed_lsn) : std::nullopt, std::nullopt,
@@ -164,11 +155,9 @@ void Engine::startup() {
               prepared.table_identity.empty() ? "" : " (uuid " + prepared.table_identity + ")",
               prepared.created ? ", created" : "");
 
-    // 6. The slot's confirmed position.
     pg::SlotInfo slot_info;
     retry_transient("PostgreSQL slot lookup", [&] { slot_info = pg::read_slot(*query_, slot); });
 
-    // 7. Identity checks and the snapshot decision (decisions 4.3 and 5.1).
     StartupFacts facts;
     facts.stored = stored;
     facts.slot = slot;
@@ -194,7 +183,6 @@ void Engine::startup() {
               core::format_lsn(slot_info.confirmed_flush_lsn), state::to_string(state_.snapshot.status));
     start_snapshot();
 
-    // 8. START_REPLICATION from the last stored position (decision 8.2).
     start_replication();
 }
 
@@ -210,7 +198,6 @@ void Engine::start_snapshot() {
     settings.window_timeout = std::chrono::seconds(config_.snapshot.window_timeout_s.value);
     snapshot_.emplace(table_, settings);
     snapshot_->start(state_.snapshot);
-    // A new snapshot is running from now on (decision 5.1, step 3).
     if (state_.snapshot != snapshot_->progress()) {
         state_.snapshot = snapshot_->progress();
         store_.save(state_);
@@ -219,12 +206,10 @@ void Engine::start_snapshot() {
 
 void Engine::open_chunk(std::chrono::steady_clock::time_point now) {
     try {
-        // The stream is not read meanwhile (decision 5.2, step 1).
         snapshot_->open_window(*query_, assembler_.recent_xids(), assembler_.open_xid(), now);
         chunk_backoff_.success();
     } catch (const TransientError& e) {
         if (e.resource() != Resource::PostgresQuery) throw;
-        // Decision 8.2: the chunk is read again once the query connection is back.
         query_->reset();
         next_chunk_after_ = now + chunk_backoff_.failure(e.what());
         return;
@@ -243,15 +228,10 @@ void Engine::snapshot_step() {
 }
 
 void Engine::finish_snapshot() {
-    // Decision 5.5: 1. the last chunk's rows and progress are stored first, so
-    // that no event between S and H can be overwritten by the sweep;
     flush_and_checkpoint(false);
     confirm_now();
-    // 2. the sweep (nothing for JSONL); a crash here leaves status running,
-    //    and the next start reads an empty chunk and sweeps again;
     const snapshot::SweepBounds bounds = snapshot_->sweep_bounds();
     sink_->sweep(bounds.below, bounds.tombstone, bounds.commit_ts);
-    // 3. status done.
     snapshot_->finish();
     pending_progress_.reset();
     state_.snapshot = snapshot_->progress();
@@ -267,8 +247,6 @@ void Engine::on_commit(const pgoutput::Commit& commit) {
     if (!snapshot_) return;
     auto accepted = snapshot_->on_commit({commit.commit_lsn, commit.commit_ts}, std::chrono::steady_clock::now());
     if (!accepted) return;
-    // The chunk rows as a pseudo-transaction right after the H transaction
-    // (decision 9.2, step 5).
     sink_->begin();
     for (const auto& event : accepted->rows) sink_->append(event);
     sink_->commit(commit.end_lsn);
@@ -286,9 +264,6 @@ void Engine::start_replication() {
             try {
                 connect_and_start(slot, publication);
             } catch (const pg::SlotBusyError&) {
-                // After our own lost connection the old walsender may hold the
-                // slot until wal_sender_timeout; past the limit it is someone
-                // else (decision 8.1).
                 const auto now = std::chrono::steady_clock::now();
                 if (!busy_since) busy_since = now;
                 if (now - *busy_since < busy_timeout) throw;
@@ -314,8 +289,6 @@ void Engine::connect_and_start(const std::string& slot, const std::string& publi
     if (!repl_) {
         repl_ = std::make_unique<pg::ReplicationConnection>(
             pg::build_connection_params(config_.source.conninfo.value, pg::ConnectionKind::Replication));
-        // After a physical failover the system_id stays the same; another one
-        // is another cluster (decision 4.3).
         const pg::SystemIdentity identity = repl_->identify_system();
         if (identity.system_id != state_.source.system_id) {
             throw InterventionError(std::format(
@@ -326,10 +299,8 @@ void Engine::connect_and_start(const std::string& slot, const std::string& publi
         }
     }
     try {
-        // The server starts at the later of this and the slot's position.
         repl_->start(slot, publication, state_.last_flushed_lsn);
     } catch (const InterventionError& e) {
-        // A missing or invalidated slot or a dropped publication (decision 8.6).
         throw InterventionError(std::format(
             "{}. If the slot is gone, create a new one; the next start sees the gap and runs a full snapshot",
             e.what()));
@@ -338,16 +309,12 @@ void Engine::connect_and_start(const std::string& slot, const std::string& publi
 
 void Engine::recover(const TransientError& error) {
     log::warn("{}; reconnecting.", error.what());
-    // Decision 8.2: only the open transaction is dropped; the new session
-    // resends it, together with its Relation messages.
     if (sink_->in_transaction()) sink_->abort();
     if (snapshot_) snapshot_->abort_window("lost replication connection");
     assembler_.reset();
     assembler_.forget_all_xids();
     decoder_.reset();
     repl_.reset();
-    // Complete transactions are written first; if ClickHouse was the reason
-    // the stream stalled, this waits for it before the stream is reopened.
     flush_and_checkpoint(false);
     checkpoint_if_due(true);
     start_replication();
@@ -363,7 +330,6 @@ void Engine::check_relation(const pgoutput::TableInfo& relation) {
                    relation.oid);
         return;
     }
-    // Types the known schema does not describe are looked up in the catalog.
     const core::SchemaDiff diff = core::compare_relation(table_, relation, [&](core::ColumnSchema& column) {
         const pg::QueryResult type = query_->exec(
             "SELECT format_type($1::oid, $2::int), typtype = 'e' FROM pg_type WHERE oid = $1::oid",
@@ -411,8 +377,6 @@ std::string Engine::schema_change_report(const std::string& target, std::string_
 
 void Engine::stop_on_schema_change(std::string_view where, std::optional<core::Lsn> detected,
                                    const std::string& diff) {
-    // Decision 7.3: the transaction holding the change is dropped, the complete
-    // ones before it are stored and confirmed, then exit code 3.
     if (sink_->in_transaction()) sink_->abort();
     if (snapshot_) snapshot_->abort_window("schema change");
     flush_and_checkpoint(false);
@@ -435,10 +399,8 @@ void Engine::dispatch(const pgoutput::Message& message) {
                        sink_->begin();
                    },
                    [&](const pgoutput::Commit& commit) { on_commit(commit); },
-                   // Before any change of the same transaction (decision 7.2).
                    [&](const pgoutput::Relation& relation) { check_relation(*relation.table); },
                    [&](const pgoutput::Change& change) {
-                       // Other tables of the publication are skipped (decision 4.4).
                        core::ChangeEvent event = assembler_.change(change);
                        if (tracked_change(event)) sink_->append(event);
                    },
@@ -447,8 +409,6 @@ void Engine::dispatch(const pgoutput::Message& message) {
                            if (tracked_change(event)) sink_->append(event);
                        }
                    },
-                   // Logical messages never reach the sink; Recordflow's own
-                   // are snapshot watermarks (decision 5.2).
                    [&](const pgoutput::LogicalMessage& logical) {
                        if (logical.prefix == pg::kWatermarkPrefix) {
                            log::debug("Watermark '{}' at {} (commit {})", logical.content,
@@ -467,18 +427,16 @@ void Engine::handle_frame(const pg::CopyData& copy) {
     pgoutput::ByteReader frame(copy.data(), copy.size());
     switch (frame.get()) {
         case 'w': {
-            frame.getLong();  // start of WAL data
-            frame.getLong();  // current end of WAL
-            frame.getLong();  // send time
-            // A malformed message is an unexpected error: skipping it would lose data.
+            frame.getLong();
+            frame.getLong();
+            frame.getLong();
             dispatch(decoder_.decode(frame.rest(), frame.remaining()));
             break;
         }
         case 'k': {
             const auto wal_end = static_cast<core::Lsn>(frame.getLong());
-            frame.getLong();  // send time
+            frame.getLong();
             const bool reply_requested = frame.get() != 0;
-            // Keepalives move the position only with an empty buffer (decision 4.1).
             const sink::BufferStats stats = sink_->stats();
             if (!sink_->in_transaction() && stats.rows == 0 && !stats.commit_pending) advance(wal_end, false);
             if (reply_requested) repl_->maybe_send_status(std::chrono::steady_clock::now(), true);
@@ -496,11 +454,8 @@ void Engine::checkpoint_if_due(bool force) {
     if (stored_lsn_ <= state_.last_flushed_lsn) return;
     const auto now = std::chrono::steady_clock::now();
     if (!force && now - last_checkpoint_ < kPositionCheckpointInterval) return;
-    // The state file first, then the slot (decision 4.2): a crash in between
-    // only replays what is already stored.
     state_.last_flushed_lsn = stored_lsn_;
     if (pending_progress_ && stored_lsn_ >= pending_progress_->commit_end) {
-        // The chunk's rows are stored, so its progress may be too.
         state_.snapshot = std::move(pending_progress_->progress);
         pending_progress_.reset();
     }
@@ -524,17 +479,12 @@ void Engine::maybe_flush() {
             break;
         case sink::FlushDecision::Complete:
             if (stats.rows == 0) {
-                // Only a position (transactions without rows for the table):
-                // the state file may wait for the interval.
                 if (const auto stored = sink_->flush(false)) advance(*stored, false);
             } else {
                 flush_and_checkpoint(false);
             }
             break;
         case sink::FlushDecision::Oversized:
-            // Decision 4.5 rule 2: the open transaction is written so far to
-            // bound memory, but the slot moves only past complete ones; a
-            // replay after a crash rewrites it with the same versions.
             log::info("Open transaction passed the hard batch limit ({} rows, {} MB buffered); writing it before "
                       "its Commit.", stats.rows, stats.bytes >> 20);
             flush_and_checkpoint(true);
@@ -569,8 +519,6 @@ int Engine::stream() {
         }
         return shutdown();
     } catch (const sink::FlushSchemaChangeError& e) {
-        // Found by the converter while writing: the sink stored the complete
-        // transactions before the failing event (decision 7.3).
         if (sink_->in_transaction()) sink_->abort();
         if (e.stored()) advance(*e.stored(), true);
         confirm_now();
@@ -581,26 +529,18 @@ int Engine::stream() {
 }
 
 int Engine::shutdown() {
-    // Decision 8.4, within shutdown.timeout_s.
     const std::chrono::seconds timeout{config_.shutdown.timeout_s.value};
     runtime::arm_shutdown_deadline(timeout);
     log::info("Shutting down (deadline {} s).", timeout.count());
 
-    // 1. The stream is no longer read. 2. An open window is dropped; the
-    //    chunk is read again after the next start. 3. The open transaction
-    //    is dropped.
     if (snapshot_) snapshot_->abort_window("shutdown");
     if (sink_->in_transaction()) sink_->abort();
-    // 4. One attempt to write the complete transactions; if ClickHouse is not
-    //    available they wait in the slot.
     try {
         flush_and_checkpoint(false);
     } catch (const TransientError& e) {
         log::warn("Skipping the final flush: {}", e.what());
     }
-    // 5. State file and slot confirmation up to what is stored.
     confirm_now();
-    // 6. End the stream and close the connections.
     if (repl_) repl_->finish(std::chrono::seconds(2));
     repl_.reset();
     query_.reset();
@@ -616,8 +556,7 @@ int Engine::run() {
         log::info("Stopped during startup.");
         return static_cast<int>(ExitCode::Ok);
     }
-    // A signal during startup is handled by the loop's first check.
     return stream();
 }
 
-}  // namespace recordflow::app
+}

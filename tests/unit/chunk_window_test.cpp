@@ -1,8 +1,3 @@
-// [U13] Chunk window (decision 5.2, dblog.md 10.6): changes inside the window
-// remove their keys from the chunk (inserts and updates by `after`, deletes by
-// `before`, a key change by both), TRUNCATE empties it, survivors keep primary
-// key order and the cursor is the last key of the raw SELECT result.
-
 #include <gtest/gtest.h>
 
 #include <string>
@@ -21,7 +16,6 @@ Value text(const std::string& value) {
     return {Value::Kind::Text, value};
 }
 
-// Composite key (region, id) plus one payload column.
 Row row(const std::string& region, int id, const std::string& note = "n") {
     return Row{{"region", text(region)}, {"id", text(std::to_string(id))}, {"note", text(note)}};
 }
@@ -58,9 +52,7 @@ TEST(ChunkWindow, EachEventTypeRemovesItsKey) {
     snapshot::ChunkWindow window = loaded();
     window.on_change(change(Op::Insert, std::nullopt, row("eu", 2)));
     window.on_change(change(Op::Update, std::nullopt, row("us", 4, "changed")));
-    // A delete under REPLICA IDENTITY DEFAULT carries only the key columns.
     window.on_change(change(Op::Delete, Row{{"region", text("eu")}, {"id", text("1")}}, std::nullopt));
-    // Keys outside the chunk and same values under another key are ignored.
     window.on_change(change(Op::Insert, std::nullopt, row("eu", 99)));
     window.on_change(change(Op::Update, std::nullopt, row("us", 3)));
 
@@ -71,7 +63,6 @@ TEST(ChunkWindow, EachEventTypeRemovesItsKey) {
 
 TEST(ChunkWindow, KeyChangeRemovesTheOldAndTheNewKey) {
     snapshot::ChunkWindow window = loaded();
-    // UPDATE ... SET id = 5 WHERE region = 'eu' AND id = 3 (old key 'K').
     window.on_change(change(Op::Update, Row{{"region", text("eu")}, {"id", text("3")}}, row("us", 5)));
     EXPECT_EQ(surviving_ids(window), (std::vector<int>{1, 2, 4}));
 }
@@ -119,4 +110,4 @@ TEST(ChunkWindow, SurvivorsKeepTheirValuesAndOrder) {
     EXPECT_EQ(survivors.back()[2].second.text, "last");
 }
 
-}  // namespace
+}

@@ -21,7 +21,7 @@ std::vector<std::string> key_values(const std::vector<std::string>& columns, con
     return values;
 }
 
-}  // namespace
+}
 
 void TransactionAssembler::set_primary_key(const std::string& qualified_table,
                                            std::vector<std::string> columns) {
@@ -78,7 +78,6 @@ void TransactionAssembler::commit(const pgoutput::Commit&) {
 }
 
 void TransactionAssembler::forget_xids_before(Xid xmin) {
-    // Commit order is not xid order, so every entry is checked.
     std::erase_if(recent_xids_, [xmin](Xid xid) { return xid_precedes(xid, xmin); });
 }
 
@@ -87,4 +86,4 @@ void TransactionAssembler::reset() {
     next_seq_ = 0;
 }
 
-}  // namespace recordflow::core
+}

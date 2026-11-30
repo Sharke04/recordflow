@@ -1,6 +1,3 @@
-// Spike from decision 3: ReplacingMergeTree must accept a UInt128 version and
-// keep the row with the highest version, independent of insertion order.
-
 #include <clickhouse/client.h>
 
 #include <string>
@@ -49,7 +46,7 @@ std::vector<std::pair<std::int64_t, std::string>> current_rows(clickhouse::Clien
     return rows;
 }
 
-}  // namespace
+}
 
 TEST(ClickHouseVersioning, ReplacingMergeTreeKeepsHighestUInt128Version) {
     RECORDFLOW_REQUIRE_INTEGRATION();
@@ -60,13 +57,10 @@ TEST(ClickHouseVersioning, ReplacingMergeTreeKeepsHighestUInt128Version) {
                     " (id Int64, val String, _rf_version UInt128, _rf_is_deleted UInt8)"
                     " ENGINE = ReplacingMergeTree(_rf_version, _rf_is_deleted) ORDER BY id");
 
-    // Key 1: the newer version is inserted first. Its seq is lower, so a
-    // comparison truncated to the low 64 bits would pick the wrong row.
     insert(*client, table, 1, "new", version(16, 1), 0);
     insert(*client, table, 1, "old", version(15, 999), 0);
-    insert(*client, table, 1, "new", version(16, 1), 0);  // replayed duplicate
+    insert(*client, table, 1, "new", version(16, 1), 0);
 
-    // Key 2: inserted, then deleted with a higher version.
     insert(*client, table, 2, "gone", version(20, 0), 0);
     insert(*client, table, 2, "", version(21, 0), 1);
 

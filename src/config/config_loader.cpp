@@ -41,7 +41,7 @@ void apply_value(Config& config, const Field& field, const toml::node& node,
     }
 }
 
-}  // namespace
+}
 
 void apply_toml(Config& config, std::string_view text, const std::string& origin) {
     toml::table document;
@@ -149,4 +149,4 @@ Config load(const LoadOptions& options) {
     return config;
 }
 
-}  // namespace recordflow::config
+}

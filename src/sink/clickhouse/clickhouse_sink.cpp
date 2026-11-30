@@ -27,7 +27,6 @@ std::string column_string(const ch::Block& block, std::size_t column, std::size_
     return std::string(block[column]->As<ch::ColumnString>()->At(row));
 }
 
-// "id, `odd name`" or "(id)" -> {"id", "odd name"} or {"id"}
 std::vector<std::string> parse_sorting_key(std::string_view text) {
     if (text.size() >= 2 && text.front() == '(' && text.back() == ')') text = text.substr(1, text.size() - 2);
     std::vector<std::string> names;
@@ -42,7 +41,7 @@ std::vector<std::string> parse_sorting_key(std::string_view text) {
     return names;
 }
 
-}  // namespace
+}
 
 ClickHouseSink::ClickHouseSink(const config::ClickHouseSection& section, const config::RetrySection& retry)
     : section_(section), client_(client_options(section)), backoff_("ClickHouse insert", retry) {}
@@ -97,7 +96,6 @@ std::optional<ClickHouseSink::ExistingTable> ClickHouseSink::read_table() {
     return table;
 }
 
-// The database is created once by an administrator (decision 10.2).
 InterventionError ClickHouseSink::missing_database() const {
     return InterventionError(std::format(
         "ClickHouse database '{0}' does not exist (or user '{1}' has no access to it). "
@@ -127,7 +125,6 @@ PrepareResult ClickHouseSink::prepare(const core::TableSchema& source) {
             existing = read_table();
             if (!existing) throw std::runtime_error(std::format("ClickHouse table {} was not created", target()));
         }
-        // Also when the table exists: the view may have been dropped on its own.
         client_.Execute(create_view_sql(database, table_));
 
         result.table_identity = existing->uuid;
@@ -147,7 +144,6 @@ PrepareResult ClickHouseSink::prepare(const core::TableSchema& source) {
 }
 
 void ClickHouseSink::with_retry(const std::function<void()>& write) {
-    // Writes are idempotent (decision 2.2): the same Block or statement is retried.
     while (true) {
         try {
             write();
@@ -155,8 +151,6 @@ void ClickHouseSink::with_retry(const std::function<void()>& write) {
             return;
         } catch (const TransientError& e) {
             client_.ResetConnection();
-            // While shutting down the write is skipped, not retried (decision
-            // 8.4): the data waits in the slot.
             if (runtime::shutdown_requested()) throw;
             if (!runtime::sleep_unless_shutdown(backoff_.failure(e.what()))) throw;
         }
@@ -174,7 +168,7 @@ void ClickHouseSink::write_rows() {
 std::optional<core::Lsn> ClickHouseSink::flush(bool include_open) {
     if (!rows_) throw std::logic_error("ClickHouseSink::flush before prepare");
     TxBuffer::Drained drained = buffer_.drain(include_open);
-    std::size_t written = 0;  // drained.events[0, written) are in ClickHouse
+    std::size_t written = 0;
     for (std::size_t i = 0; i < drained.events.size(); ++i) {
         const core::ChangeEvent& event = drained.events[i];
         try {
@@ -185,9 +179,7 @@ std::optional<core::Lsn> ClickHouseSink::flush(bool include_open) {
         } catch (const SchemaChangeError& e) {
             write_before_failure(drained, written, i, e);
         }
-        if (event.schema_name != source_.schema || event.table != source_.name) continue;  // decision 4.4
-        // At its stream position (decisions 2.5 and 9.4): the rows before it
-        // are written first, the rows after it go into the next block.
+        if (event.schema_name != source_.schema || event.table != source_.name) continue;
         write_rows();
         with_retry([&] { client_.Execute("TRUNCATE TABLE " + target()); });
         written = i + 1;
@@ -199,8 +191,6 @@ std::optional<core::Lsn> ClickHouseSink::flush(bool include_open) {
 
 void ClickHouseSink::write_before_failure(const TxBuffer::Drained& drained, std::size_t written,
                                           std::size_t failed, const SchemaChangeError& error) {
-    // Decision 7.3: the complete transactions before the failing event are
-    // stored; the failing one and everything after it are not.
     rows_->discard();
     std::optional<core::Lsn> stored;
     std::size_t end = written;
@@ -216,20 +206,18 @@ void ClickHouseSink::write_before_failure(const TxBuffer::Drained& drained, std:
 
 namespace {
 
-// A version as a UInt128 literal (decision 2.2).
 std::string version_literal(core::Version version) {
     std::ostringstream out;
     out << absl::MakeUint128(version.commit_lsn, version.seq);
     return "toUInt128('" + out.str() + "')";
 }
 
-}  // namespace
+}
 
 void ClickHouseSink::sweep(core::Version below, core::Version tombstone, std::int64_t commit_ts) {
     if (!rows_) throw std::logic_error("ClickHouseSink::sweep before prepare");
     std::string keys;
     for (const auto& column : source_.primary_key) keys += quote_identifier(column) + ", ";
-    // Columns not listed get their defaults; readers only see the deletion.
     const std::string sql = std::format(
         "INSERT INTO {0} ({1}{2}, {3}, {4}, {5}, {6})\n"
         "SELECT {1}{7}, 1, 'd', 'snapshot', fromUnixTimestamp64Micro(toInt64({8}), 'UTC')\n"
@@ -252,4 +240,4 @@ void ClickHouseSink::sweep(core::Version below, core::Version tombstone, std::in
     log::info("Sweep of {} done: {} orphan rows removed.", target(), swept);
 }
 
-}  // namespace recordflow::sink::clickhouse
+}

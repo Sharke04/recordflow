@@ -26,16 +26,12 @@ const char* op_code(core::Op op) {
     return "?";
 }
 
-// "2026-11-22T18:00:00.123456Z"
 std::string format_commit_ts(std::int64_t postgres_micros) {
     const std::chrono::sys_time<std::chrono::microseconds> t{
         std::chrono::microseconds{postgres_micros + core::kPostgresEpochUnixMicros}};
     return std::format("{:%FT%T}Z", t);
 }
 
-// Unchanged TOAST values are left out: their value is not in the stream, and
-// a consumer applying the row as an upsert keeps what it has. Fields and
-// columns keep their order (ordered_json).
 json row_json(const std::optional<core::Row>& row) {
     if (!row) return nullptr;
     json object = json::object();
@@ -49,10 +45,10 @@ json row_json(const std::optional<core::Row>& row) {
     return object;
 }
 
-}  // namespace
+}
 
 PrepareResult JsonlSink::prepare(const core::TableSchema&) {
-    PrepareResult result;  // no target to create or compare
+    PrepareResult result;
     result.target = "stdout";
     return result;
 }
@@ -94,4 +90,4 @@ std::optional<core::Lsn> JsonlSink::flush(bool include_open) {
     return drained.last_commit_end;
 }
 
-}  // namespace recordflow::sink::jsonl
+}

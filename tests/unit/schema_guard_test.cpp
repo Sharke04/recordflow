@@ -32,21 +32,17 @@ bool has_line(const SchemaDiff& diff, const std::string& part) {
     return false;
 }
 
-}  // namespace
+}
 
-// [U9] harmless changes pass; columns, types and the key that change the
-// ClickHouse schema produce readable differences (decision 7.1).
 TEST(SchemaGuard, SeparatesHarmlessChangesFromBreakingOnes) {
     const TargetSchema existing = derive_target(orders());
     EXPECT_EQ(existing.columns[2].type, "Nullable(Decimal(10, 2))");
     EXPECT_TRUE(compare(existing, derive_target(orders())).empty());
 
-    // varchar(50) -> varchar(100) and text are all String: not a change.
     TableSchema wider = orders();
     wider.columns[1] = {"customer", kText, -1, "text", true, false};
     EXPECT_TRUE(compare(existing, derive_target(wider)).empty());
 
-    // numeric(10,2) -> numeric(12,2) changes the ClickHouse type; a new column too.
     TableSchema changed = orders();
     changed.columns[2] = {"amount", kNumeric, numeric_mod(12, 2), "numeric(12,2)", false, false};
     changed.columns.push_back({"discount", kNumeric, -1, "numeric", false, false});

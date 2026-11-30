@@ -32,7 +32,7 @@ DirectoryLock::DirectoryLock(const std::filesystem::path& data_dir) {
 }
 
 DirectoryLock::~DirectoryLock() {
-    if (fd_ >= 0) ::close(fd_);  // releases the lock
+    if (fd_ >= 0) ::close(fd_);
 }
 
-}  // namespace recordflow::state
+}

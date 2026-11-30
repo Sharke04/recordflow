@@ -32,7 +32,7 @@ std::string described(const TargetColumn& column) {
     return column.source_type.empty() ? column.type : std::format("{} -> {}", column.source_type, column.type);
 }
 
-}  // namespace
+}
 
 std::string SchemaDiff::text() const {
     std::string out;
@@ -69,8 +69,6 @@ SchemaDiff compare(const TargetSchema& existing, const TargetSchema& derived) {
         }
     }
 
-    // Same columns, different order: ClickHouse blocks are positional per name,
-    // but the order still has to match for the derived DDL and the view.
     if (diff.empty() && existing.columns != derived.columns) {
         std::vector<std::string> before, after;
         for (const auto& c : existing.columns) before.push_back(c.name);
@@ -115,7 +113,6 @@ SchemaDiff compare_relation(const TableSchema& known, const pgoutput::TableInfo&
         if (column.part_of_key) key_columns.push_back(column.name);
         current.columns.push_back(std::move(described));
     }
-    // A primary-key column that is gone leaves the key to the column diff.
     const SchemaDiff columns = compare(derive_target(known), derive_target(current));
     diff.lines.insert(diff.lines.end(), columns.lines.begin(), columns.lines.end());
 
@@ -123,12 +120,10 @@ SchemaDiff compare_relation(const TableSchema& known, const pgoutput::TableInfo&
         diff.lines.push_back(std::format("~ replica identity: {} now {}", known.replica_identity,
                                          relation.replica_identity));
     } else if (known.replica_identity == 'd' && !same_names(key_columns, known.primary_key)) {
-        // Under REPLICA IDENTITY DEFAULT the key flags are the primary key
-        // (flags in column order, the key in index order).
         diff.lines.push_back(std::format("~ primary key: ({}) now ({})", join(known.primary_key),
                                          join(key_columns)));
     }
     return diff;
 }
 
-}  // namespace recordflow::core
+}

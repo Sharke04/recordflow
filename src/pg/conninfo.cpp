@@ -20,8 +20,6 @@ std::string lower(std::string text) {
     return text;
 }
 
-// GUC assignments inside a libpq `options` value: "-c name=value",
-// "-cname=value" or "--name=value".
 std::vector<std::pair<std::string, std::string>> parse_options(const std::string& options) {
     std::vector<std::string> tokens;
     std::istringstream in(options);
@@ -67,7 +65,7 @@ std::string merge_options(const std::optional<std::string>& user_options) {
     return *user_options + " " + required;
 }
 
-}  // namespace
+}
 
 KeyValues build_connection_params(const std::string& conninfo, ConnectionKind kind) {
     char* error = nullptr;
@@ -116,4 +114,4 @@ KeyValues build_connection_params(const std::string& conninfo, ConnectionKind ki
     return params;
 }
 
-}  // namespace recordflow::pg
+}

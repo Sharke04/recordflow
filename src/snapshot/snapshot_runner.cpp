@@ -16,7 +16,7 @@ std::string describe_key(const std::vector<std::string>& key) {
     return out + ")";
 }
 
-}  // namespace
+}
 
 SnapshotRunner::SnapshotRunner(core::TableSchema table, RunnerSettings settings)
     : table_(std::move(table)), settings_(std::move(settings)), random_(std::random_device{}()) {
@@ -26,7 +26,6 @@ SnapshotRunner::SnapshotRunner(core::TableSchema table, RunnerSettings settings)
 void SnapshotRunner::start(const state::SnapshotProgress& progress) {
     progress_ = progress;
     if (progress_.status == state::SnapshotStatus::Pending) {
-        // A new pass; start_lsn and max_pk come with the first chunk (decision 5.3).
         progress_ = state::SnapshotProgress{};
     }
     progress_.status = state::SnapshotStatus::Running;
@@ -55,7 +54,6 @@ bool SnapshotRunner::ready_for_chunk(Clock::time_point now) const {
 }
 
 std::string SnapshotRunner::new_window_id() {
-    // A random (version 4) UUID; it only has to differ between windows.
     const std::uint64_t high = (random_() & 0xFFFFFFFFFFFF0FFFull) | 0x0000000000004000ull;
     const std::uint64_t low = (random_() & 0x3FFFFFFFFFFFFFFFull) | 0x8000000000000000ull;
     return std::format("{:08x}-{:04x}-{:04x}-{:04x}-{:012x}", high >> 32, (high >> 16) & 0xFFFF, high & 0xFFFF,
@@ -110,8 +108,6 @@ void SnapshotRunner::open_window(pg::SnapshotQueries& queries, const std::deque<
         if (first_chunk_) read_max_ = result.max_pk;
         chunk_.load(table_.primary_key, std::move(result.rows));
 
-        // Decision 5.4, rule 1: every transaction decoded before the pause
-        // (and the one being decoded) must be visible to the SELECT.
         std::optional<core::Xid> unseen;
         if (open_xid && !is_visible(snapshot_, *open_xid)) unseen = open_xid;
         for (auto it = recent_xids.rbegin(); !unseen && it != recent_xids.rend(); ++it) {
@@ -124,7 +120,6 @@ void SnapshotRunner::open_window(pg::SnapshotQueries& queries, const std::deque<
 
         queries.emit_watermark({pg::WatermarkKind::High, settings_.slot, window_id_});
     } catch (...) {
-        // Watermarks already written are ignored: no window has this id any more.
         window_id_.clear();
         chunk_.clear();
         throw;
@@ -138,7 +133,6 @@ void SnapshotRunner::on_message(const pgoutput::LogicalMessage& message, core::L
     if (message.prefix != pg::kWatermarkPrefix) return;
     const std::optional<pg::Watermark> mark = pg::parse_watermark(message.content);
     if (!mark || mark->slot != settings_.slot || phase_ == Phase::Idle || mark->id != window_id_) {
-        // Old windows, other instances, or not a watermark at all.
         log::debug("Ignoring watermark '{}'.", message.content);
         return;
     }
@@ -146,14 +140,11 @@ void SnapshotRunner::on_message(const pgoutput::LogicalMessage& message, core::L
         phase_ = Phase::InWindow;
         low_lsn_ = commit_lsn;
     } else if (mark->kind == pg::WatermarkKind::High && phase_ == Phase::InWindow) {
-        // The rows follow the Commit of this transaction (dblog.md 10.6, step 4).
         high_lsn_ = commit_lsn;
     }
 }
 
 bool SnapshotRunner::check_before_low(const core::ChangeEvent& event) {
-    // Decision 5.4, rule 2: a transaction between the pause and L must be
-    // visible to the SELECT. Inside the window the keys are removed instead.
     if (phase_ != Phase::AwaitLow || is_visible(snapshot_, event.xid)) return true;
     retry(std::format("transaction {} before the low watermark was not visible to the chunk SELECT", event.xid));
     return false;
@@ -204,7 +195,6 @@ std::optional<AcceptedChunk> SnapshotRunner::on_commit(const CommitInfo& commit,
     if (chunk_.last_raw_key()) progress_.last_pk = *chunk_.last_raw_key();
     progress_.version_lsn = high_lsn;
     last_high_ts_ = commit.commit_ts;
-    // A short chunk is the last one (decision 5.3).
     complete_ = chunk_.raw_size() < settings_.chunk_size;
     log::debug("Snapshot chunk accepted at {}: {} of {} rows{}.", core::format_lsn(high_lsn), accepted.rows.size(),
                chunk_.raw_size(), complete_ ? ", the last one" : "");
@@ -241,4 +231,4 @@ void SnapshotRunner::finish() {
     phase_ = Phase::Idle;
 }
 
-}  // namespace recordflow::snapshot
+}

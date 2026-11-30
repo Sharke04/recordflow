@@ -1,8 +1,3 @@
-// [I6] Snapshot correctness under concurrent writes (decision 5, dblog.md
-// 10.12): a table of a few thousand rows is read in small chunks while
-// inserts, updates, deletes and key changes run on it; once the snapshot is
-// done and the stream has caught up, <target>_current equals the source.
-
 #include <signal.h>
 
 #include <atomic>
@@ -28,10 +23,9 @@ TEST(Snapshot, CorrectUnderConcurrentWrites) {
     std::atomic<bool> stop{false};
     std::atomic<int> transactions{0};
     std::thread writer([&] {
-        PgAdmin pg;  // its own connection
+        PgAdmin pg;
         for (int i = 1; !stop; ++i) {
             const auto id = [&](int salt) { return std::to_string(1 + (i * 7919 + salt) % kRows); };
-            // Spread over the whole key range, so that open windows see them.
             pg.exec("BEGIN; "
                     "UPDATE " + t + " SET amount = amount + 1, name = 'u" + std::to_string(i) + "' WHERE id = " +
                     id(1) + "; "
@@ -39,7 +33,6 @@ TEST(Snapshot, CorrectUnderConcurrentWrites) {
                     "INSERT INTO " + t + " VALUES (" + id(3) + ", 'back " + std::to_string(i) +
                     "', 3) ON CONFLICT (id) DO NOTHING; "
                     "INSERT INTO " + t + " VALUES (" + std::to_string(kRows + i) + ", 'new', 1); "
-                    // A key change inside the range: the old and the new key.
                     "UPDATE " + t + " SET id = id + 1000000 WHERE id = " + id(4) + " AND NOT EXISTS (SELECT 1 FROM " +
                     t + " WHERE id = " + id(4) + " + 1000000); "
                     "COMMIT");
@@ -66,4 +59,4 @@ TEST(Snapshot, CorrectUnderConcurrentWrites) {
     EXPECT_EQ(process->wait_exit(10s), 0) << process->log();
 }
 
-}  // namespace
+}

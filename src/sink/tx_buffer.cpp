@@ -70,4 +70,4 @@ TxBuffer::Drained TxBuffer::drain(bool include_open) {
     return drained;
 }
 
-}  // namespace recordflow::sink
+}

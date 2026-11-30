@@ -44,7 +44,6 @@ ch::ClientOptions client_options(const config::ClickHouseSection& section) {
         .SetDefaultDatabase(section.database.value)
         .SetCompressionMethod(compression)
         .SetPingBeforeQuery(true)
-        // Retries are ours (decision 8.3), not the library's blocking ones.
         .SetSendRetries(0)
         .SetRetryTimeout(std::chrono::seconds(0))
         .SetConnectionConnectTimeout(std::chrono::seconds(5))
@@ -68,10 +67,8 @@ void Client::call(std::string_view what, Call&& body) {
         if (is_transient_code(e.GetCode())) throw TransientError(Resource::ClickHouse, message);
         throw ServerError(e.GetCode(), message);
     } catch (const std::system_error& e) {
-        // Socket errors: refused, reset, timed out, name resolution.
         throw TransientError(Resource::ClickHouse, context(e.what()));
     } catch (const ch::ProtocolError& e) {
-        // A connection cut in the middle of a packet or a failed handshake.
         throw TransientError(Resource::ClickHouse, context(e.what()));
     } catch (const ch::Error& e) {
         throw std::runtime_error(context(e.what()));
@@ -94,4 +91,4 @@ void Client::ResetConnection() {
     client_.reset();
 }
 
-}  // namespace recordflow::sink::clickhouse
+}

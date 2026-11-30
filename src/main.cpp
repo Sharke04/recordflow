@@ -49,7 +49,7 @@ CliOptions parse_cli(int argc, char** argv) {
     return options;
 }
 
-}  // namespace
+}
 
 int main(int argc, char** argv) {
     using recordflow::ExitCode;

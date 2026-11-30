@@ -49,7 +49,7 @@ public:
     void qualified_table(std::string_view section, std::string_view key) {
         const Field& f = field(section, key);
         const std::string value = f.show(config_);
-        if (value.empty()) return;  // reported by required()
+        if (value.empty()) return;
         const auto dot = value.find('.');
         const bool ok = dot != std::string::npos && dot > 0 && dot + 1 < value.size() &&
                         value.find('.', dot + 1) == std::string::npos;
@@ -83,7 +83,7 @@ private:
     std::vector<std::string> problems_;
 };
 
-}  // namespace
+}
 
 void validate(const Config& c) {
     Checker check(c);
@@ -120,4 +120,4 @@ void validate(const Config& c) {
     check.report();
 }
 
-}  // namespace recordflow::config
+}

@@ -27,7 +27,7 @@ int decode_status(int status) {
     return -1;
 }
 
-}  // namespace
+}
 
 RecordflowProcess::RecordflowProcess(const std::map<std::string, std::string>& env,
                                      std::filesystem::path log_file)
@@ -104,4 +104,4 @@ bool RecordflowProcess::wait_for_log(const std::string& text, std::chrono::milli
     return false;
 }
 
-}  // namespace recordflow::it
+}

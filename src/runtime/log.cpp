@@ -28,7 +28,7 @@ std::string_view trim_trailing_whitespace(std::string_view text) {
     return text;
 }
 
-}  // namespace
+}
 
 void set_level(Level level) {
     g_level.store(level);
@@ -45,4 +45,4 @@ void write(Level level, std::string_view message) {
     std::fputs(line.c_str(), stderr);
 }
 
-}  // namespace recordflow::log
+}

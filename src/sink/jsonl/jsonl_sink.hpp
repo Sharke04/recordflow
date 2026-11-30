@@ -7,8 +7,6 @@
 #include "sink/sink.hpp"
 #include "sink/tx_buffer.hpp"
 
-// JSON Lines on stdout (decision 2.6), for development and tests: one event per
-// line with the envelope of the internal model, written at flush().
 namespace recordflow::sink::jsonl {
 
 class JsonlSink : public Sink {
@@ -27,10 +25,8 @@ public:
 
     std::optional<core::Lsn> flush(bool include_open = false) override;
 
-    // Nothing to sweep in a stream of lines.
     void sweep(core::Version, core::Version, std::int64_t) override {}
 
-    // One event as a JSON object on a single line (no trailing newline).
     static std::string to_json_line(const core::ChangeEvent& event);
 
 private:
@@ -38,4 +34,4 @@ private:
     TxBuffer buffer_;
 };
 
-}  // namespace recordflow::sink::jsonl
+}

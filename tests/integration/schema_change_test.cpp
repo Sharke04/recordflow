@@ -1,8 +1,3 @@
-// [I4] The schema change stop (decisions 7.3 and 7.4): ALTER TABLE ADD COLUMN
-// followed by an INSERT ends recordflow with exit code 3; every row before the
-// change is in ClickHouse, the slot stays before the change, and a restart
-// stops again with exit code 3.
-
 #include <string>
 
 #include "support/stream_table.hpp"
@@ -33,18 +28,16 @@ TEST(SchemaChange, StopsWithExitCodeThree) {
     EXPECT_NE(log.find("+ new column \"discount\""), std::string::npos) << log;
     EXPECT_NE(log.find("pg_replication_slot_advance('" + table.slot() + "'"), std::string::npos) << log;
 
-    // Everything before the change is stored and confirmed, nothing after it.
     EXPECT_EQ(table.target_rows(), before_change);
     const std::string confirmed = table.slot_confirmed_lsn();
     EXPECT_EQ(table.state_last_flushed_lsn(), confirmed);
     EXPECT_EQ(pg.query("SELECT '" + confirmed + "'::pg_lsn <= '" + change_lsn + "'::pg_lsn")[0][0], "t")
         << "slot confirmed at " << confirmed << ", the INSERT after the change starts after " << change_lsn;
 
-    // Without intervention the next start stops again, now at startup.
     auto again = table.start();
     EXPECT_EQ(again->wait_exit(30s), 3) << again->log();
     EXPECT_NE(again->log().find("detected at: startup"), std::string::npos) << again->log();
     EXPECT_EQ(table.slot_confirmed_lsn(), confirmed);
 }
 
-}  // namespace
+}

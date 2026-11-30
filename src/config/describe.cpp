@@ -26,13 +26,11 @@ std::string shown_value(const Config& config, const Field& field) {
     return field.kind == FieldKind::Integer ? value : quoted(value);
 }
 
-}  // namespace
+}
 
 std::string mask_conninfo(std::string_view conninfo) {
-    // key=value form, plain or single-quoted value; also matches URI query parameters
     static const std::regex keyword(R"((password\s*=\s*)('(?:[^'\\]|\\.)*'|[^\s&]*))",
                                     std::regex::icase);
-    // URI form: postgresql://user:secret@host
     static const std::regex uri(R"((postgres(?:ql)?://[^:/@\s]*:)[^@\s]*(@))", std::regex::icase);
 
     std::string text(conninfo);
@@ -67,4 +65,4 @@ std::string describe(const Config& config) {
     return out;
 }
 
-}  // namespace recordflow::config
+}

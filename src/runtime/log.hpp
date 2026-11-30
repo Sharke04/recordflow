@@ -4,8 +4,6 @@
 #include <string_view>
 #include <utility>
 
-// Minimal logger: one line per message on stderr, "<UTC time> <LEVEL> <message>".
-// Deliberately small so it can be swapped for another backend later.
 namespace recordflow::log {
 
 enum class Level { Debug, Info, Warn, Error };
@@ -34,4 +32,4 @@ void error(std::format_string<Args...> fmt, Args&&... args) {
     if (enabled(Level::Error)) write(Level::Error, std::format(fmt, std::forward<Args>(args)...));
 }
 
-}  // namespace recordflow::log
+}

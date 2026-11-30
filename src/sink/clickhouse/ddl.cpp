@@ -68,4 +68,4 @@ std::string create_view_sql(std::string_view database, std::string_view table) {
         quote_identifier(kIsDeletedColumn));
 }
 
-}  // namespace recordflow::sink::clickhouse
+}

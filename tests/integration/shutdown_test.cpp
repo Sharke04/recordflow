@@ -1,8 +1,3 @@
-// [I5] Graceful shutdown (decision 8.4): SIGTERM in the middle of a stream
-// ends recordflow with exit code 0 within shutdown.timeout_s; the state file
-// and the slot agree (last_flushed_lsn = confirmed_flush_lsn), and the next
-// start does not write again what was already stored.
-
 #include <clickhouse/client.h>
 #include <signal.h>
 
@@ -19,7 +14,6 @@ namespace {
 using namespace recordflow::it;
 using namespace std::chrono_literals;
 
-// Rows of the base table written by transactions committed up to `lsn`.
 std::uint64_t rows_up_to(const StreamTable& table, recordflow::core::Lsn lsn) {
     std::uint64_t count = 0;
     clickhouse_admin()->Select(
@@ -49,7 +43,7 @@ TEST(Shutdown, SigtermStoresAndConfirmsAndDoesNotReplay) {
     const auto signalled = std::chrono::steady_clock::now();
     first->signal(SIGTERM);
     EXPECT_EQ(first->wait_exit(10s), 0) << first->log();
-    EXPECT_LT(std::chrono::steady_clock::now() - signalled, 8s);  // shutdown.timeout_s
+    EXPECT_LT(std::chrono::steady_clock::now() - signalled, 8s);
     stop = true;
     writer.join();
 
@@ -58,12 +52,10 @@ TEST(Shutdown, SigtermStoresAndConfirmsAndDoesNotReplay) {
     const auto lsn = recordflow::core::parse_lsn(flushed);
     ASSERT_TRUE(lsn.has_value()) << flushed;
 
-    // Merges would hide duplicates: from here on only inserts change counts.
     clickhouse_admin()->Execute("SYSTEM STOP MERGES " + table.target());
     const std::uint64_t stored = rows_up_to(table, *lsn);
     EXPECT_GT(stored, 0u);
 
-    // The rows written after the shutdown arrive; nothing before it again.
     auto second = table.start_streaming();
     EXPECT_NE(second->log().find("at " + flushed), std::string::npos) << second->log();
     EXPECT_TRUE(target_equals_source(table));
@@ -73,4 +65,4 @@ TEST(Shutdown, SigtermStoresAndConfirmsAndDoesNotReplay) {
     EXPECT_EQ(table.state_last_flushed_lsn(), table.slot_confirmed_lsn());
 }
 
-}  // namespace
+}

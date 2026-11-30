@@ -19,10 +19,9 @@ std::string trimmed(std::string text) {
     return text;
 }
 
-}  // namespace
+}
 
 ErrorClass classify(std::string_view sqlstate, std::string_view message, bool connection_lost) {
-    // Problems that waiting cannot fix: missing objects, privileges, credentials.
     static constexpr std::array kIntervention{
         std::string_view("password authentication failed"),
         std::string_view("no pg_hba.conf entry"),
@@ -71,4 +70,4 @@ void raise(Resource resource, std::string_view context, PGconn* conn, const PGre
     throw std::runtime_error(what);
 }
 
-}  // namespace recordflow::pg
+}

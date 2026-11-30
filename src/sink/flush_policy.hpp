@@ -6,7 +6,6 @@
 #include "config/config.hpp"
 #include "sink/tx_buffer.hpp"
 
-// When the buffered events are written (decision 4.5).
 namespace recordflow::sink {
 
 struct FlushLimits {
@@ -18,23 +17,17 @@ struct FlushLimits {
 };
 
 enum class FlushDecision {
-    None,       // keep buffering
-    Complete,   // write the complete transactions (at a transaction boundary)
-    Oversized,  // the open transaction passed the hard limit: write it so far too
+    None,
+    Complete,
+    Oversized,
 };
 
 class FlushPolicy {
 public:
-    // The hard limit for one huge transaction, as a multiple of the row and
-    // byte limits (implementation plan, assumptions).
     static constexpr std::size_t kHardLimitFactor = 4;
 
     explicit FlushPolicy(FlushLimits limits) : limits_(limits) {}
 
-    // The triggers (rows, bytes, age of the oldest event; the first one wins)
-    // are checked only between transactions; one that fires inside a
-    // transaction waits for its Commit. Inside a transaction only the hard
-    // limit forces a write.
     FlushDecision decide(const BufferStats& stats, bool in_transaction,
                          std::chrono::steady_clock::time_point now) const;
 
@@ -44,4 +37,4 @@ private:
     FlushLimits limits_;
 };
 
-}  // namespace recordflow::sink
+}

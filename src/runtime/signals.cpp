@@ -14,7 +14,6 @@ namespace {
 volatile std::sig_atomic_t g_shutdown = 0;
 
 void write_stderr(const char* text, std::size_t size) {
-    // write() is async-signal-safe; the logger is not.
     [[maybe_unused]] const ssize_t ignored = ::write(STDERR_FILENO, text, size);
 }
 
@@ -37,11 +36,11 @@ void install(int signal, void (*handler)(int)) {
     struct sigaction action {};
     action.sa_handler = handler;
     sigemptyset(&action.sa_mask);
-    action.sa_flags = 0;  // no SA_RESTART: a blocking poll() returns EINTR
+    action.sa_flags = 0;
     ::sigaction(signal, &action, nullptr);
 }
 
-}  // namespace
+}
 
 void install_signal_handlers() {
     install(SIGTERM, on_stop_signal);
@@ -68,4 +67,4 @@ bool sleep_unless_shutdown(std::chrono::milliseconds duration) {
     return false;
 }
 
-}  // namespace recordflow::runtime
+}

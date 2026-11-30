@@ -33,7 +33,7 @@ PGconn* connect(const KeyValues& params) {
     return PQconnectdbParams(keywords.data(), values.data(), 0);
 }
 
-}  // namespace
+}
 
 CopyData::CopyData(CopyData&& other) noexcept
     : data_(std::exchange(other.data_, nullptr)), size_(std::exchange(other.size_, 0)) {}
@@ -69,8 +69,6 @@ void ReplicationConnection::on_notice(void* self, const PGresult* notice) {
     std::string message = PQresultErrorField(notice, PG_DIAG_MESSAGE_PRIMARY) != nullptr
                               ? PQresultErrorField(notice, PG_DIAG_MESSAGE_PRIMARY)
                               : PQresultErrorMessage(notice);
-    // "skipped loading publication ..." (PostgreSQL 18+): the publication was
-    // dropped and the server no longer sends the table's changes.
     if (message.starts_with("skipped loading publication")) {
         connection->missing_publication_ = message;
         return;
@@ -152,8 +150,8 @@ std::optional<CopyData> ReplicationConnection::poll(std::chrono::milliseconds ti
     if (ended_) return std::nullopt;
     for (bool waited = false;; waited = true) {
         char* data = nullptr;
-        const int len = PQgetCopyData(conn_, &data, /*async=*/1);
-        check_notices();  // before anything after the warning is processed
+        const int len = PQgetCopyData(conn_, &data, 1);
+        check_notices();
         if (len > 0) return CopyData(data, static_cast<std::size_t>(len));
         if (len == -1) {
             ended_ = true;
@@ -161,12 +159,12 @@ std::optional<CopyData> ReplicationConnection::poll(std::chrono::milliseconds ti
             return std::nullopt;
         }
         if (len == -2) raise(Resource::PostgresReplication, "stream read failed", conn_);
-        if (waited) return std::nullopt;  // no complete message yet
+        if (waited) return std::nullopt;
 
         pollfd fd{PQsocket(conn_), POLLIN, 0};
         const int ready = ::poll(&fd, 1, static_cast<int>(timeout.count()));
         if (ready < 0) {
-            if (errno == EINTR) return std::nullopt;  // a signal; the caller checks its flags
+            if (errno == EINTR) return std::nullopt;
             throw TransientError(Resource::PostgresReplication,
                                  std::string("poll failed: ") + std::strerror(errno));
         }
@@ -176,7 +174,6 @@ std::optional<CopyData> ReplicationConnection::poll(std::chrono::milliseconds ti
 }
 
 void ReplicationConnection::finish_copy() {
-    // The server ended COPY; an error (e.g. an invalidated slot) arrives as a result.
     while (PGresult* res = PQgetResult(conn_)) {
         if (PQresultStatus(res) == PGRES_FATAL_ERROR) {
             try {
@@ -196,11 +193,10 @@ void ReplicationConnection::finish(std::chrono::milliseconds timeout) {
         log::warn("could not end the replication stream: {}", PQerrorMessage(conn_));
         return;
     }
-    // Frames already in flight come first, then the end of the stream.
     const auto until = std::chrono::steady_clock::now() + timeout;
     while (std::chrono::steady_clock::now() < until) {
         char* data = nullptr;
-        const int len = PQgetCopyData(conn_, &data, /*async=*/1);
+        const int len = PQgetCopyData(conn_, &data, 1);
         if (len > 0) {
             PQfreemem(data);
             continue;
@@ -225,7 +221,6 @@ void ReplicationConnection::maybe_send_status(std::chrono::steady_clock::time_po
 }
 
 void ReplicationConnection::send_status(std::chrono::steady_clock::time_point now) {
-    // Client clock in microseconds since 2000-01-01, as the protocol expects.
     constexpr std::int64_t kPostgresEpochUnixSeconds = 946684800;
     const auto unix_micros = std::chrono::duration_cast<std::chrono::microseconds>(
         std::chrono::system_clock::now().time_since_epoch()).count();
@@ -248,4 +243,4 @@ void ReplicationConnection::send_status(std::chrono::steady_clock::time_point no
     last_sent_at_ = now;
 }
 
-}  // namespace recordflow::pg
+}

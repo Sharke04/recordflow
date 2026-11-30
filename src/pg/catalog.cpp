@@ -16,7 +16,7 @@ const std::string& text(const QueryResult& result, std::size_t row, std::size_t 
     return value ? *value : kEmpty;
 }
 
-}  // namespace
+}
 
 core::TableSchema read_table_schema(QueryConnection& query, const std::string& qualified_table) {
     const auto dot = qualified_table.find('.');
@@ -168,4 +168,4 @@ std::string describe_slot_holder(QueryConnection& query, const std::string& slot
                        text(result, 0, 3).empty() ? "?" : text(result, 0, 3));
 }
 
-}  // namespace recordflow::pg
+}

@@ -55,7 +55,7 @@ SnapshotStatus parse_status(const std::string& text) {
     throw StateFormatError(std::format("unknown snapshot.status \"{}\"", text));
 }
 
-}  // namespace
+}
 
 std::string_view to_string(SnapshotStatus status) {
     switch (status) {
@@ -85,7 +85,7 @@ std::string to_json(const State& state) {
 }
 
 State from_json(std::string_view text) {
-    const json doc = json::parse(text, nullptr, /*allow_exceptions=*/false);
+    const json doc = json::parse(text, nullptr, false);
     if (doc.is_discarded()) throw StateFormatError("not valid JSON");
     if (!doc.is_object()) throw StateFormatError("not a JSON object");
 
@@ -108,17 +108,17 @@ State from_json(std::string_view text) {
     state.target.table = string_field(target, "table", "target.");
     state.target.table_uuid = string_field(target, "table_uuid", "target.");
 
-    state.last_flushed_lsn = *lsn_field(doc, "last_flushed_lsn", "", /*nullable=*/false);
+    state.last_flushed_lsn = *lsn_field(doc, "last_flushed_lsn", "", false);
 
     const json& snapshot = field(doc, "snapshot", "");
     if (!snapshot.is_object()) throw StateFormatError("field \"snapshot\" must be an object");
     state.snapshot.status = parse_status(string_field(snapshot, "status", "snapshot."));
-    state.snapshot.start_lsn = lsn_field(snapshot, "start_lsn", "snapshot.", /*nullable=*/true);
+    state.snapshot.start_lsn = lsn_field(snapshot, "start_lsn", "snapshot.", true);
     const json& max_pk = field(snapshot, "max_pk", "snapshot.");
     if (!max_pk.is_null()) state.snapshot.max_pk = key_field(max_pk, "max_pk");
     state.snapshot.last_pk = key_field(field(snapshot, "last_pk", "snapshot."), "last_pk");
-    state.snapshot.version_lsn = lsn_field(snapshot, "version_lsn", "snapshot.", /*nullable=*/true);
+    state.snapshot.version_lsn = lsn_field(snapshot, "version_lsn", "snapshot.", true);
     return state;
 }
 
-}  // namespace recordflow::state
+}

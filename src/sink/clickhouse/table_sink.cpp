@@ -16,7 +16,6 @@ namespace ch = ::clickhouse;
 
 namespace {
 
-// Values of the Enum8 types in kOpEnum and kSourceEnum.
 std::int8_t op_value(core::Op op) {
     switch (op) {
         case core::Op::Insert: return 1;
@@ -36,7 +35,7 @@ ch::TypeRef source_type() {
     return ch::Type::CreateEnum8({{"log", 1}, {"snapshot", 2}});
 }
 
-}  // namespace
+}
 
 TableSink::TableSink(const core::TableSchema& source) : table_(source.qualified()) {
     for (const auto& column : source.columns) {
@@ -75,8 +74,6 @@ void TableSink::add_meta(const core::ChangeEvent& event, core::Op op, bool delet
 void TableSink::add_upsert(const core::ChangeEvent& event) {
     if (!event.after) throw std::logic_error(std::format("{} event without a new row", table_));
     const core::Row& row = *event.after;
-    // Look up every column first: a missing one leaves no partial row. (A
-    // conversion error stops the process, so its partial block is discarded.)
     std::vector<const core::Value*> values;
     values.reserve(columns_.size());
     for (std::size_t i = 0; i < columns_.size(); ++i) {
@@ -117,8 +114,6 @@ void TableSink::add(const core::ChangeEvent& event) {
             add_upsert(event);
             return;
         case core::Op::Update: {
-            // With REPLICA IDENTITY DEFAULT pgoutput sends the old key only
-            // when it changed; with FULL the old row comes every time.
             if (event.before) {
                 std::vector<std::string> old_key;
                 for (const auto& name : event.key_columns) {
@@ -167,4 +162,4 @@ void TableSink::discard() {
     unchanged_toast_ = 0;
 }
 
-}  // namespace recordflow::sink::clickhouse
+}

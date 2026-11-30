@@ -36,7 +36,7 @@ const std::map<std::string, std::string>& dotenv() {
     return values;
 }
 
-}  // namespace
+}
 
 bool integration_enabled() {
     const char* value = std::getenv("RECORDFLOW_IT");
@@ -121,4 +121,4 @@ bool wait_until(const std::function<bool()>& predicate,
     return predicate();
 }
 
-}  // namespace recordflow::it
+}

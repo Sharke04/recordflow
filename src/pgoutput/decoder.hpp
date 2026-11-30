@@ -10,15 +10,10 @@
 
 namespace recordflow::pgoutput {
 
-// Decodes pgoutput messages and keeps the Relation messages it has seen, since
-// row changes refer to their table only by OID.
 class PgoutputDecoder {
 public:
-    // Decodes one message (the payload of an XLogData frame). Throws
-    // std::runtime_error if the message is malformed.
     Message decode(const char* data, std::size_t len);
 
-    // Forgets cached relations; a new replication session resends them.
     void reset();
 
 private:
@@ -31,4 +26,4 @@ private:
     std::unordered_map<std::uint32_t, std::shared_ptr<const TableInfo>> relations_;
 };
 
-}  // namespace recordflow::pgoutput
+}

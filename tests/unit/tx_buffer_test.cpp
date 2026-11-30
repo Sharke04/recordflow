@@ -1,8 +1,3 @@
-// [U10] Transaction buffer and flush policy (decision 4.5): only complete
-// transactions are written, abort() drops only the open one, flush returns the
-// last complete commit_end, triggers wait for a transaction boundary and the
-// hard limit forces a write inside a huge transaction.
-
 #include <gtest/gtest.h>
 
 #include <chrono>
@@ -70,14 +65,12 @@ TEST(TxBuffer, DrainReturnsTheLastCompleteCommitAndKeepsTheOpenTransaction) {
     EXPECT_EQ(buffer.stats().rows, 1u);
     EXPECT_EQ(buffer.stats().committed_rows, 0u);
 
-    // Part of an oversized transaction: written, but no commit position.
     buffer.append(event(1));
     drained = buffer.drain(true);
     EXPECT_EQ(drained.events.size(), 2u);
     EXPECT_FALSE(drained.last_commit_end.has_value());
     EXPECT_TRUE(buffer.in_transaction());
 
-    // Its Commit then reports the position, also for an empty remainder.
     buffer.commit(300);
     drained = buffer.drain(false);
     EXPECT_TRUE(drained.events.empty());
@@ -99,7 +92,7 @@ TEST(TxBuffer, JsonlSinkWritesCompleteTransactionsAndReportsTheirEnd) {
     char line[1024] = {};
     ASSERT_NE(std::fgets(line, sizeof line, out), nullptr);
     EXPECT_EQ(std::string(line).substr(0, 54), R"({"op":"c","source":"log","schema":"public","table":"or)");
-    EXPECT_EQ(std::fgets(line, sizeof line, out), nullptr);  // the open transaction stays buffered
+    EXPECT_EQ(std::fgets(line, sizeof line, out), nullptr);
     std::fclose(out);
 }
 
@@ -112,7 +105,7 @@ TEST(FlushPolicy, TriggersWaitForTheTransactionBoundary) {
     const auto now = Clock::now();
 
     sink::BufferStats stats;
-    EXPECT_EQ(policy.decide(stats, false, now), FlushDecision::None);  // empty buffer, even when old
+    EXPECT_EQ(policy.decide(stats, false, now), FlushDecision::None);
 
     stats.rows = 10;
     stats.oldest = now;
@@ -150,11 +143,10 @@ TEST(FlushPolicy, HardLimitForcesAWriteInsideAHugeTransaction) {
     stats.bytes = 4000;
     EXPECT_EQ(policy.decide(stats, true, now), FlushDecision::Oversized);
 
-    // Everything was written before the Commit: only its position is left.
     sink::BufferStats written;
     written.commit_pending = true;
     EXPECT_EQ(policy.decide(written, true, now), FlushDecision::None);
     EXPECT_EQ(policy.decide(written, false, now), FlushDecision::Complete);
 }
 
-}  // namespace
+}

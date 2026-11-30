@@ -1,10 +1,3 @@
-// [U15] Snapshot runner over a scripted stream (decisions 5.2-5.4): a fake
-// query connection answers the chunk SELECT, the test feeds the messages that
-// the stream would carry. L -> changes -> H -> Commit yields the surviving rows
-// as READ events with the H version; old or foreign watermarks are ignored; a
-// transaction the SELECT did not see drops the chunk; an empty result or a
-// short chunk completes the pass.
-
 #include <gtest/gtest.h>
 
 #include <deque>
@@ -80,7 +73,6 @@ protected:
         queries.next_rows = std::move(rows);
         runner.open_window(queries, recent, open_xid, now);
     }
-    // The watermark transactions as the stream delivers them: B, M, C.
     void low(core::Lsn lsn) {
         runner.on_message(message(pg::format_watermark(queries.marks.at(queries.marks.size() - 2))), lsn);
         EXPECT_FALSE(runner.on_commit({lsn, 0}, now));
@@ -115,11 +107,10 @@ TEST_F(SnapshotRunnerTest, WindowYieldsSurvivorsWithTheHighWatermarkVersion) {
     EXPECT_EQ(queries.requests[0].limit, 3u);
     EXPECT_FALSE(runner.ready_for_chunk(now));
 
-    // Changes before L do not touch the chunk.
     runner.on_change(change(core::Op::Update, 1, 90));
     low(0x500);
     runner.on_change(change(core::Op::Update, 2, 101));
-    EXPECT_FALSE(runner.on_commit({0x510, 0}, now));  // an ordinary transaction inside the window
+    EXPECT_FALSE(runner.on_commit({0x510, 0}, now));
     const auto accepted = high(0x600, 1234);
 
     ASSERT_TRUE(accepted);
@@ -133,7 +124,6 @@ TEST_F(SnapshotRunnerTest, WindowYieldsSurvivorsWithTheHighWatermarkVersion) {
         ASSERT_TRUE(event.after);
         EXPECT_EQ(event.after->at(1).second.text, "n" + event.key[0]);
     }
-    // The cursor is the last raw key; start_lsn is the first L, max_pk was read.
     EXPECT_EQ(accepted->progress.last_pk, std::vector<std::string>{"3"});
     EXPECT_EQ(accepted->progress.start_lsn, core::Lsn{0x500});
     EXPECT_EQ(accepted->progress.max_pk, (std::vector<std::string>{"5"}));
@@ -142,7 +132,6 @@ TEST_F(SnapshotRunnerTest, WindowYieldsSurvivorsWithTheHighWatermarkVersion) {
     EXPECT_EQ(runner.status(), PassStatus::Running);
     EXPECT_EQ(runner.xid_horizon(), core::Xid{100});
 
-    // The next chunk continues after the cursor, bounded by max_pk.
     ASSERT_TRUE(runner.ready_for_chunk(now));
     open({4, 5});
     EXPECT_FALSE(queries.requests[1].read_max);
@@ -162,7 +151,6 @@ TEST_F(SnapshotRunnerTest, OldAndForeignWatermarksAreIgnored) {
     runner.on_message(message(pg::format_watermark(other_slot)), 0x401);
     runner.on_message(message(pg::format_watermark(ours_low), "other_app"), 0x402);
     runner.on_message(message("not a watermark"), 0x403);
-    // Still waiting for L: a change now is not removed from the chunk.
     runner.on_change(change(core::Op::Delete, 2, 99));
     pg::Watermark ours_high = queries.marks[1];
     runner.on_message(message(pg::format_watermark(ours_high)), 0x404);
@@ -174,7 +162,6 @@ TEST_F(SnapshotRunnerTest, OldAndForeignWatermarksAreIgnored) {
     EXPECT_EQ(ids(*accepted), (std::vector<std::string>{"1", "2", "3"}));
     EXPECT_EQ(accepted->progress.start_lsn, core::Lsn{0x500});
 
-    // After acceptance the same watermarks no longer match.
     runner.on_message(message(pg::format_watermark(ours_high)), 0x700);
     EXPECT_FALSE(runner.on_commit({0x700, 0}, now));
 }
@@ -182,26 +169,22 @@ TEST_F(SnapshotRunnerTest, OldAndForeignWatermarksAreIgnored) {
 TEST_F(SnapshotRunnerTest, TransactionsTheSelectDidNotSeeDropTheChunk) {
     queries.snapshot = "100:110:104";
 
-    // Rule 1: committed before the pause, but still in progress for the SELECT.
     recent = {90, 104};
     open({1, 2, 3});
-    EXPECT_EQ(queries.marks.size(), 1u);  // no H for a dropped chunk
+    EXPECT_EQ(queries.marks.size(), 1u);
     EXPECT_EQ(runner.retries(), 1);
     EXPECT_TRUE(runner.ready_for_chunk(now));
 
-    // The transaction being decoded at the pause counts as well.
     recent = {90};
     open({1, 2, 3}, core::Xid{112});
     EXPECT_EQ(runner.retries(), 2);
 
-    // Rule 2: committed after the pause and before L, not visible.
     open({1, 2, 3});
     runner.on_change(change(core::Op::Insert, 9, 110));
     EXPECT_EQ(runner.retries(), 3);
-    low(0x500);  // the dropped window's L is ignored
+    low(0x500);
     EXPECT_FALSE(high(0x600));
 
-    // A visible one before L and anything inside the window are fine.
     open({1, 2, 3});
     runner.on_change(change(core::Op::Insert, 9, 105));
     low(0x700);
@@ -235,9 +218,9 @@ TEST_F(SnapshotRunnerTest, ShortChunkCompletesThePass) {
     ASSERT_TRUE(high(0x600));
     EXPECT_EQ(runner.status(), PassStatus::Running);
 
-    open({4});  // fewer rows than chunk_size
+    open({4});
     low(0x700);
-    runner.on_change(change(core::Op::Delete, 4, 120));  // removed, but the raw count decides
+    runner.on_change(change(core::Op::Delete, 4, 120));
     const auto last = high(0x800, 4321);
     ASSERT_TRUE(last);
     EXPECT_TRUE(last->rows.empty());
@@ -299,4 +282,4 @@ TEST_F(SnapshotRunnerTest, AbortedWindowIsReadAgain) {
     EXPECT_TRUE(queries.requests.back().read_max);
 }
 
-}  // namespace
+}

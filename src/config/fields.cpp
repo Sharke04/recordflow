@@ -90,7 +90,7 @@ std::vector<Field> make_fields() {
     f.push_back(string_field("clickhouse", "database", RF_ACCESS(clickhouse, database)));
     f.push_back(string_field("clickhouse", "user", RF_ACCESS(clickhouse, user)));
     f.push_back(string_field("clickhouse", "password", RF_ACCESS(clickhouse, password),
-                             /*secret=*/true, /*file_allowed=*/false));
+                             true, false));
     f.push_back(enum_field<Compression>("clickhouse", "compression", RF_ACCESS(clickhouse, compression),
                                         {{"lz4", Compression::Lz4},
                                          {"zstd", Compression::Zstd},
@@ -137,7 +137,7 @@ std::string upper(std::string_view text) {
     return out;
 }
 
-}  // namespace
+}
 
 std::string Field::name() const {
     return std::format("{}.{}", section, key);
@@ -185,4 +185,4 @@ const char* source_name(Source source) {
     return "?";
 }
 
-}  // namespace recordflow::config
+}

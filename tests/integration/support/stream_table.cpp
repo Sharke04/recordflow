@@ -18,13 +18,11 @@ StreamTable::StreamTable(const std::string& prefix)
     pg_.exec("CREATE TABLE " + qualified() + " (id bigint PRIMARY KEY, name text, amount numeric(12,2))");
     pg_.exec("GRANT SELECT ON " + qualified() + " TO recordflow");
     pg_.exec("CREATE PUBLICATION " + publication_ + " FOR TABLE " + qualified());
-    // In its own statement: a slot cannot be created in a transaction that wrote.
     pg_.exec("SELECT pg_create_logical_replication_slot('" + slot_ + "', 'pgoutput')");
 }
 
 StreamTable::~StreamTable() {
     try {
-        // The walsender of a stopped process may hold the slot for a moment.
         wait_until(
             [&] {
                 return pg_.query("SELECT 1 FROM pg_replication_slots WHERE slot_name = '" + slot_ +
@@ -57,7 +55,6 @@ std::map<std::string, std::string> StreamTable::env() const {
         {"RECORDFLOW_CLICKHOUSE_HOST", setting("RECORDFLOW_IT_CLICKHOUSE_HOST", "localhost")},
         {"RECORDFLOW_CLICKHOUSE_PORT", setting("RECORDFLOW_IT_CLICKHOUSE_PORT", "9000")},
         {"RECORDFLOW_CLICKHOUSE_PASSWORD", setting("RECORDFLOW_CH_PASSWORD", "")},
-        // LZ4 and ZSTD are broken in the vcpkg build of clickhouse-cpp.
         {"RECORDFLOW_CLICKHOUSE_COMPRESSION", "none"},
         {"RECORDFLOW_OUTPUT_SINK", "clickhouse"},
         {"RECORDFLOW_STATE_DATA_DIR", data_dir_.string()},
@@ -114,7 +111,6 @@ std::optional<state::State> StreamTable::state() const {
 
 std::vector<std::string> StreamTable::source_rows() {
     std::vector<std::string> rows;
-    // numeric(12,2) -> Decimal(12, 2): ClickHouse prints no trailing zeros.
     for (const auto& row : pg_.query("SELECT id::text || '|' || coalesce(name, '<null>') || '|' || "
                                      "coalesce(trim_scale(amount)::text, '<null>') FROM " +
                                      qualified() + " ORDER BY id")) {
@@ -145,7 +141,7 @@ std::vector<std::string> StreamTable::target_rows() {
             try {
                 target = table.target_rows();
             } catch (const std::exception&) {
-                return false;  // the target may not exist yet
+                return false;
             }
             return source == target;
         },
@@ -166,4 +162,4 @@ std::vector<std::string> StreamTable::target_rows() {
     return failure;
 }
 
-}  // namespace recordflow::it
+}

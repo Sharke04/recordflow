@@ -14,7 +14,7 @@ StartupDecision refuse(std::string message) {
     return decision;
 }
 
-}  // namespace
+}
 
 state::SnapshotProgress fresh_snapshot() {
     return state::SnapshotProgress{};
@@ -24,8 +24,6 @@ StartupDecision decide_startup(const StartupFacts& facts) {
     StartupDecision decision;
 
     if (!facts.stored) {
-        // First start: everything before the slot's position is covered by the
-        // snapshot that follows.
         state::State fresh;
         fresh.source = {facts.system_id, facts.slot, facts.source_table};
         fresh.target = {facts.target_table, facts.target_uuid};
@@ -69,7 +67,6 @@ StartupDecision decide_startup(const StartupFacts& facts) {
             "slot '{}' is at {}, past the last stored position {}: the slot was recreated or used by someone "
             "else and changes are missing, so the snapshot starts over",
             facts.slot, core::format_lsn(facts.confirmed_flush_lsn), core::format_lsn(stored.last_flushed_lsn)));
-        // The gap is covered by the snapshot; streaming continues from the slot.
         next.last_flushed_lsn = facts.confirmed_flush_lsn;
         reset = true;
     }
@@ -84,7 +81,7 @@ StartupDecision decide_startup(const StartupFacts& facts) {
                 decision.action = StartupAction::NewSnapshot;
                 break;
             case state::SnapshotStatus::Running:
-                decision.action = StartupAction::Resume;  // keeps start_lsn, max_pk and last_pk
+                decision.action = StartupAction::Resume;
                 break;
             case state::SnapshotStatus::Done:
                 if (facts.snapshot_on_start == config::SnapshotOnStart::Always) {
@@ -100,4 +97,4 @@ StartupDecision decide_startup(const StartupFacts& facts) {
     return decision;
 }
 
-}  // namespace recordflow::app
+}

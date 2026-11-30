@@ -20,7 +20,6 @@ namespace {
 
 std::string errno_text() { return std::strerror(errno); }
 
-// Closes the descriptor on every path.
 class Fd {
 public:
     explicit Fd(int fd) : fd_(fd) {}
@@ -48,7 +47,7 @@ void write_all(int fd, const std::string& data, const std::filesystem::path& pat
     }
 }
 
-}  // namespace
+}
 
 StateStore::StateStore(std::filesystem::path data_dir)
     : dir_(std::move(data_dir)), file_(dir_ / kFileName) {}
@@ -64,7 +63,6 @@ void StateStore::prepare_directory() const {
         if (::mkdir(dir_.c_str(), 0700) != 0 && errno != EEXIST) {
             throw InterventionError(std::format("cannot create data directory {}: {}", dir_.string(), errno_text()));
         }
-        // mkdir applies the umask; set the mode explicitly.
         ::chmod(dir_.c_str(), 0700);
         log::info("Created data directory {}.", dir_.string());
         return;
@@ -113,7 +111,7 @@ void StateStore::save(const State& state) const {
         if (fd.get() < 0) {
             throw std::runtime_error(std::format("cannot create {}: {}", tmp.string(), errno_text()));
         }
-        ::fchmod(fd.get(), 0600);  // an older .tmp may have had another mode
+        ::fchmod(fd.get(), 0600);
         write_all(fd.get(), text, tmp);
         if (::fsync(fd.get()) != 0) {
             throw std::runtime_error(std::format("cannot fsync {}: {}", tmp.string(), errno_text()));
@@ -132,4 +130,4 @@ void StateStore::save(const State& state) const {
     }
 }
 
-}  // namespace recordflow::state
+}

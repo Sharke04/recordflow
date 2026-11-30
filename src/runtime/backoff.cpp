@@ -13,7 +13,7 @@ double seconds(std::chrono::nanoseconds d) {
     return std::chrono::duration<double>(d).count();
 }
 
-}  // namespace
+}
 
 Backoff::Backoff(std::string what, std::chrono::milliseconds initial, std::chrono::milliseconds max)
     : what_(std::move(what)),
@@ -55,4 +55,4 @@ void Backoff::success(Clock::time_point now) {
     next_ = initial_;
 }
 
-}  // namespace recordflow::runtime
+}

@@ -58,7 +58,7 @@ QueryResult QueryConnection::exec(const std::string& sql, const std::vector<Para
     for (const auto& param : params) values.push_back(param ? param->c_str() : nullptr);
 
     PGresult* res = PQexecParams(conn_, sql.c_str(), static_cast<int>(values.size()), nullptr,
-                                 values.data(), nullptr, nullptr, /*resultFormat=*/0);
+                                 values.data(), nullptr, nullptr, 0);
     const auto status = res != nullptr ? PQresultStatus(res) : PGRES_FATAL_ERROR;
     if (status != PGRES_TUPLES_OK && status != PGRES_COMMAND_OK) {
         try {
@@ -109,7 +109,6 @@ void QueryConnection::rollback_quietly() noexcept {
 
 namespace {
 
-// "\"a\", \"b\"" (with `suffix` after each, e.g. " DESC")
 std::string joined(const std::vector<std::string>& quoted, std::string_view suffix = "") {
     std::string list;
     for (std::size_t i = 0; i < quoted.size(); ++i) {
@@ -118,12 +117,10 @@ std::string joined(const std::vector<std::string>& quoted, std::string_view suff
     return list;
 }
 
-// "(\"a\", \"b\")", a row value for the key comparisons
 std::string key_list(const std::vector<std::string>& quoted) {
     return "(" + joined(quoted) + ")";
 }
 
-// "($1::bigint, $2::text)" from parameter `first` on.
 std::string param_list(const std::vector<std::string>& types, std::size_t first) {
     std::string list = "(";
     for (std::size_t i = 0; i < types.size(); ++i) {
@@ -138,11 +135,11 @@ std::vector<std::string> key_values(const QueryResult& result, std::size_t row) 
     return key;
 }
 
-}  // namespace
+}
 
 ChunkResult QueryConnection::select_chunk(const core::TableSchema& table, const ChunkRequest& request) {
-    std::vector<std::string> keys;  // quoted primary-key columns
-    std::vector<std::string> types;  // their types, for the parameter casts
+    std::vector<std::string> keys;
+    std::vector<std::string> types;
     for (const auto& name : table.primary_key) {
         keys.push_back(escape_identifier(name));
         const auto column = std::find_if(table.columns.begin(), table.columns.end(),
@@ -157,12 +154,10 @@ ChunkResult QueryConnection::select_chunk(const core::TableSchema& table, const 
     ChunkResult chunk;
     try {
         exec("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-        // The first statement takes the transaction's snapshot (decision 5.4).
         chunk.snapshot = exec("SELECT pg_current_snapshot()::text").rows.at(0).at(0).value_or("");
 
         std::optional<std::vector<std::string>> upto = request.upto;
         if (request.read_max) {
-            // ORDER BY ... DESC LIMIT 1 instead of max() over a row value.
             const QueryResult max = exec(
                 std::format("SELECT {} FROM {} ORDER BY {} LIMIT 1", joined(keys), relation, joined(keys, " DESC")));
             if (!max.empty()) chunk.max_pk = key_values(max, 0);
@@ -203,8 +198,6 @@ ChunkResult QueryConnection::select_chunk(const core::TableSchema& table, const 
 }
 
 void QueryConnection::check_chunk_columns(const core::TableSchema& table, const QueryResult& rows) {
-    // The result described like a Relation message, so that the stream's
-    // rules apply (decision 7.2): only differences that change the target count.
     pgoutput::TableInfo described;
     described.schema = table.schema;
     described.name = table.name;
@@ -235,4 +228,4 @@ std::string QueryConnection::escape_identifier(const std::string& name) {
     return result;
 }
 
-}  // namespace recordflow::pg
+}

@@ -5,7 +5,6 @@
 
 #include "core/table_schema.hpp"
 
-// PostgreSQL to ClickHouse type mapping (decision 2.4).
 namespace recordflow::sink::clickhouse {
 
 enum class ChKind {
@@ -19,33 +18,27 @@ enum class ChKind {
     LowCardinalityString,
     Decimal,
     Date32,
-    DateTime64,     // timestamp without time zone
-    DateTime64Utc,  // timestamp with time zone
+    DateTime64,
+    DateTime64Utc,
     Uuid,
 };
 
-// What a PostgreSQL text value has to be parsed as.
 enum class PgText { Integer, Float, Bool, Numeric, Date, Timestamp, TimestampTz, Uuid, Bytea, Text };
 
 struct ChType {
     ChKind kind = ChKind::String;
     PgText source = PgText::Text;
     bool nullable = false;
-    int precision = 0;  // Decimal
-    int scale = 0;      // Decimal
+    int precision = 0;
+    int scale = 0;
 
-    // The type name as ClickHouse reports it in system.columns,
-    // e.g. "Nullable(Decimal(12, 2))" or "DateTime64(6, 'UTC')".
     std::string name() const;
 
     bool operator==(const ChType&) const = default;
 };
 
-// Primary-key columns are never Nullable. Enums map to LowCardinality(String)
-// (Nullable(String) when the column allows NULL).
 ChType map_type(const core::ColumnSchema& column, bool part_of_primary_key);
 
-// PostgreSQL type OIDs used by the mapping.
 namespace pg_oid {
 inline constexpr std::uint32_t kBool = 16;
 inline constexpr std::uint32_t kBytea = 17;
@@ -66,6 +59,6 @@ inline constexpr std::uint32_t kTimestampTz = 1184;
 inline constexpr std::uint32_t kNumeric = 1700;
 inline constexpr std::uint32_t kUuid = 2950;
 inline constexpr std::uint32_t kJsonb = 3802;
-}  // namespace pg_oid
+}
 
-}  // namespace recordflow::sink::clickhouse
+}

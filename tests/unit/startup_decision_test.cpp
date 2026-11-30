@@ -1,7 +1,3 @@
-// [U12] Startup decisions (decisions 4.3 and 5.1): first start, a state file
-// of another slot, table or cluster, a recreated target, a gap in the slot and
-// the snapshot status against snapshot_on_start.
-
 #include <gtest/gtest.h>
 
 #include <string>
@@ -40,7 +36,7 @@ app::StartupFacts facts(std::optional<state::State> state, SnapshotOnStart on_st
     f.target_table = "recordflow.public__orders";
     f.system_id = "7301";
     f.target_uuid = "uuid-a";
-    f.confirmed_flush_lsn = kFlushed - 0x100;  // Postgres may report an older confirmation
+    f.confirmed_flush_lsn = kFlushed - 0x100;
     f.snapshot_on_start = on_start;
     return f;
 }
@@ -93,9 +89,8 @@ TEST(StartupDecision, RecreatedTargetOrSlotGapResetsTheSnapshot) {
     EXPECT_EQ(d.action, StartupAction::ResetSnapshot);
     EXPECT_EQ(d.state->snapshot.status, SnapshotStatus::Pending);
     EXPECT_TRUE(d.state->snapshot.last_pk.empty());
-    EXPECT_EQ(d.state->last_flushed_lsn, kFlushed + 0x10);  // the gap is acknowledged
+    EXPECT_EQ(d.state->last_flushed_lsn, kFlushed + 0x10);
 
-    // Equal positions are no gap.
     app::StartupFacts equal = facts(stored(SnapshotStatus::Done), SnapshotOnStart::IfIncomplete);
     equal.confirmed_flush_lsn = kFlushed;
     EXPECT_EQ(app::decide_startup(equal).action, StartupAction::Resume);
@@ -122,9 +117,9 @@ TEST(StartupDecision, SnapshotStatusAgainstSnapshotOnStart) {
                      (c.on_start == SnapshotOnStart::Always ? " / always" : " / if_incomplete"));
         EXPECT_EQ(d.action, c.expected);
         ASSERT_TRUE(d.state.has_value());
-        EXPECT_EQ(d.state->last_flushed_lsn, kFlushed);  // an older confirmation is no gap
+        EXPECT_EQ(d.state->last_flushed_lsn, kFlushed);
         if (c.expected == StartupAction::Resume) {
-            EXPECT_EQ(d.state->snapshot, before.snapshot);  // running keeps start_lsn, max_pk, last_pk
+            EXPECT_EQ(d.state->snapshot, before.snapshot);
         } else {
             EXPECT_EQ(d.state->snapshot, app::fresh_snapshot());
         }
@@ -132,4 +127,4 @@ TEST(StartupDecision, SnapshotStatusAgainstSnapshotOnStart) {
     }
 }
 
-}  // namespace
+}

@@ -67,7 +67,6 @@ T parse_float(std::string_view text, const std::string& column) {
     return value;
 }
 
-// "-123.45" with scale 3 -> -123450. numeric output never uses exponents.
 ch::Int128 parse_decimal(std::string_view text, const ChType& type, const std::string& column) {
     const auto fail = [&](std::string_view why) -> ConversionError {
         return ConversionError(std::format("column {}: '{}' {} for {}", column, text, why, type.name()));
@@ -106,15 +105,14 @@ ch::Int128 parse_decimal(std::string_view text, const ChType& type, const std::s
     return negative ? -value : value;
 }
 
-// ClickHouse Date32 and DateTime64 cover 1900-01-01 .. 2299-12-31.
 constexpr std::chrono::sys_days kMinDay = std::chrono::year{1900} / 1 / 1;
 constexpr std::chrono::sys_days kMaxDay = std::chrono::year{2299} / 12 / 31;
 constexpr std::int64_t kMicrosPerDay = 86'400'000'000;
 
 struct Temporal {
     enum class Kind { Value, PlusInfinity, MinusInfinity } kind = Kind::Value;
-    std::int64_t days = 0;    // since 1970-01-01
-    std::int64_t micros = 0;  // since 1970-01-01 00:00:00 UTC (timestamps)
+    std::int64_t days = 0;
+    std::int64_t micros = 0;
 };
 
 int parse_int(std::string_view text, const std::string& column, std::string_view whole) {
@@ -126,7 +124,6 @@ int parse_int(std::string_view text, const std::string& column, std::string_view
     return value;
 }
 
-// "YYYY-MM-DD[ HH:MM:SS[.ffffff][+HH[:MM[:SS]]]][ BC]" as PostgreSQL prints it with DateStyle=ISO.
 Temporal parse_temporal(std::string_view text, bool with_time, bool with_zone, const std::string& column) {
     if (text == "infinity") return {Temporal::Kind::PlusInfinity};
     if (text == "-infinity") return {Temporal::Kind::MinusInfinity};
@@ -135,7 +132,7 @@ Temporal parse_temporal(std::string_view text, bool with_time, bool with_zone, c
         return ConversionError(std::format("column {}: '{}' is not a valid date or time", column, whole));
     };
 
-    if (text.ends_with(" BC")) return {Temporal::Kind::MinusInfinity};  // far before 1900
+    if (text.ends_with(" BC")) return {Temporal::Kind::MinusInfinity};
 
     const auto dash1 = text.find('-', 1);
     const auto dash2 = dash1 == std::string_view::npos ? dash1 : text.find('-', dash1 + 1);
@@ -194,8 +191,6 @@ Temporal parse_temporal(std::string_view text, bool with_time, bool with_zone, c
     return result;
 }
 
-// Values outside the ClickHouse range (including +/-infinity) become the
-// nearest representable value.
 std::int32_t clamp_days(const Temporal& t, const std::string& column, std::string_view text) {
     const std::int64_t low = kMinDay.time_since_epoch().count();
     const std::int64_t high = kMaxDay.time_since_epoch().count();
@@ -227,7 +222,6 @@ int hex_digit(char ch) {
     return -1;
 }
 
-// "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11" -> (high 64 bits, low 64 bits)
 ch::UUID parse_uuid(std::string_view text, const std::string& column) {
     std::uint64_t halves[2] = {0, 0};
     int digits = 0;
@@ -244,7 +238,6 @@ ch::UUID parse_uuid(std::string_view text, const std::string& column) {
     return {halves[0], halves[1]};
 }
 
-// bytea_output=hex: "\x48656c6c6f" -> "Hello"
 std::string parse_bytea(std::string_view text, const std::string& column) {
     if (!text.starts_with("\\x") || text.size() % 2 != 0) {
         throw ConversionError(std::format("column {}: bytea value is not in hex format", column));
@@ -266,7 +259,7 @@ bool parse_bool(std::string_view text, const std::string& column) {
     throw ConversionError(std::format("column {}: '{}' is not a valid boolean", column, text));
 }
 
-}  // namespace
+}
 
 ColumnBuilder::ColumnBuilder(std::string name, ChType type)
     : name_(std::move(name)),
@@ -386,7 +379,6 @@ void ColumnBuilder::append_text(std::string_view text) {
             if (type_.source == PgText::Bytea) {
                 nested_->As<ch::ColumnString>()->Append(parse_bytea(text, name_));
             } else {
-                // text, varchar, json(b), arrays, interval, time, wide numerics, custom types
                 nested_->As<ch::ColumnString>()->Append(text);
             }
             return;
@@ -403,4 +395,4 @@ ch::ColumnRef ColumnBuilder::take() {
     return std::make_shared<ch::ColumnNullable>(finished, nulls);
 }
 
-}  // namespace recordflow::sink::clickhouse
+}

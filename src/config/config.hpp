@@ -4,9 +4,6 @@
 
 #include "runtime/log.hpp"
 
-// Configuration model from decision 6 (with the [retry] and [shutdown]
-// sections from decision 8 and the ClickHouse user from decision 10).
-// Every value remembers where it came from, for the effective-config printout.
 namespace recordflow::config {
 
 enum class Source { Default, File, Env, Cli };
@@ -22,10 +19,10 @@ enum class SinkKind { ClickHouse, Jsonl };
 enum class Compression { Lz4, Zstd, None };
 
 struct SourceSection {
-    Setting<std::string> conninfo;     // required, libpq conninfo
-    Setting<std::string> slot;         // required
-    Setting<std::string> publication;  // required
-    Setting<std::string> table;        // required, "schema.table"
+    Setting<std::string> conninfo;
+    Setting<std::string> slot;
+    Setting<std::string> publication;
+    Setting<std::string> table;
 };
 
 struct ClickHouseSection {
@@ -33,9 +30,9 @@ struct ClickHouseSection {
     Setting<int> port{9000};
     Setting<std::string> database{"recordflow"};
     Setting<std::string> user{"recordflow"};
-    Setting<std::string> password{};  // only from the environment
+    Setting<std::string> password{};
     Setting<Compression> compression{Compression::Lz4};
-    Setting<std::string> table{};     // empty: "<schema>__<table>"
+    Setting<std::string> table{};
 };
 
 struct StateSection {
@@ -85,4 +82,4 @@ struct Config {
     ShutdownSection shutdown;
 };
 
-}  // namespace recordflow::config
+}
